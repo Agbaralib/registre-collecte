@@ -23,7 +23,8 @@
       {
         "provider": "github",
         "owner": "Agbaralib",
-        "repo": "registre-collecte"
+        "repo": "registre-collecte",
+        "releaseType": "release"
       }
     ],
     "files": [
