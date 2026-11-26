@@ -1,0 +1,1363 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Registre Collecte</title><link rel="stylesheet" href="/ui/fonts.css"><style>:root{color-scheme:light}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style><!--DESKTOP--><script src="/ui/shim.js"></script></head><body>
+<script defer src="/ui/lib/xlsx.full.min.js"></script>
+<script defer src="/ui/lib/jszip.min.js"></script>
+<style>
+/* Layout: registre de campagne. Barre latérale (PC) ou bandeau d'onglets défilant (téléphone), contenu en sections de type grand livre. */
+:root{
+  --bg:#F3F5EF; --surface:#FFFFFF; --sunk:#E9ECE3; --ink:#17201B; --muted:#5A665E; --line:#D6DBCF;
+  --accent:#2C6648; --accent-soft:#DCEBE1; --accent-ink:#FFFFFF; --ochre:#9A6B16; --ochre-soft:#F4E8CF;
+  --good:#2B7A4B; --warn:#A86A12; --warn-soft:#F7EAD2; --bad:#B03E2C; --bad-soft:#F6DED8;
+  --shadow:0 1px 2px rgba(23,32,27,.06),0 6px 24px rgba(23,32,27,.06);
+  --f-display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --f-body:"Public Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111613; --surface:#18201B; --sunk:#0D110E; --ink:#E6EBE3; --muted:#9AA69D; --line:#2A352E;
+  --accent:#73C095; --accent-soft:#1F3428; --accent-ink:#0C140F; --ochre:#D8A94B; --ochre-soft:#33290F;
+  --good:#73C095; --warn:#E2AE52; --warn-soft:#352812; --bad:#E57D68; --bad-soft:#3A1E18;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 24px rgba(0,0,0,.25); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111613; --surface:#18201B; --sunk:#0D110E; --ink:#E6EBE3; --muted:#9AA69D; --line:#2A352E;
+  --accent:#73C095; --accent-soft:#1F3428; --accent-ink:#0C140F; --ochre:#D8A94B; --ochre-soft:#33290F;
+  --good:#73C095; --warn:#E2AE52; --warn-soft:#352812; --bad:#E57D68; --bad-soft:#3A1E18;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 24px rgba(0,0,0,.25); color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5}
+*{box-sizing:border-box}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:1.6rem;font-weight:700} h2{font-size:1.2rem;font-weight:700} h3{font-size:1rem;font-weight:600}
+.num,.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+a{color:var(--accent)}
+
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100%}
+.side{position:sticky;top:env(safe-area-inset-top,0px);height:100vh;border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:18px;background:var(--surface)}
+.brand{display:flex;gap:10px;align-items:center}
+.brand-mark{width:34px;height:34px;border-radius:9px;background:var(--accent);display:grid;place-items:center;flex:none}
+.brand-mark svg{width:20px;height:20px}
+.brand b{font-family:var(--f-display);font-size:1.05rem;display:block;line-height:1.1}
+.brand small{color:var(--muted);font-size:.75rem}
+.camp-pick{display:flex;flex-direction:column;gap:4px}
+.camp-pick label{font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.camp-pick select{padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-weight:600;width:100%}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav button{display:flex;align-items:center;gap:10px;border:0;background:none;padding:9px 10px;border-radius:8px;text-align:left;cursor:pointer;color:var(--muted);font-weight:500;white-space:nowrap}
+.nav button:hover{background:var(--sunk);color:var(--ink)}
+.nav button[aria-current="page"]{background:var(--accent-soft);color:var(--ink);font-weight:700}
+.nav svg{width:18px;height:18px;flex:none}
+.nav .count{margin-left:auto;font-size:.72rem;font-family:var(--f-mono);background:var(--warn-soft);color:var(--warn);padding:0 6px;border-radius:99px}
+.side-foot{margin-top:auto;font-size:.78rem;color:var(--muted);display:flex;flex-direction:column;gap:6px}
+.sync{display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.dot.ok{background:var(--good)} .dot.ko{background:var(--bad)}
+
+.main{padding-inline:28px;padding-block:24px 110px;min-width:0;display:flex;flex-direction:column;gap:22px;max-width:1180px}
+.page-head{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between}
+.page-head p{margin:4px 0 0;color:var(--muted)}
+.eyebrow{font-size:.72rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);padding:8px 13px;border-radius:8px;cursor:pointer;font-weight:600;font-size:.88rem;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn.danger.armed{background:var(--bad);color:var(--surface)}
+.btn.ghost{border-color:transparent;background:none}
+.btn:disabled{opacity:.55;cursor:default}
+.btn svg{width:16px;height:16px}
+
+.section{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.section-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.section-head h2{font-size:1.02rem}
+.kpis{display:flex;flex-wrap:wrap;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.kpi{flex:1 1 230px;background:var(--surface);padding:14px 16px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.kpi .l{font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+.kpi .v{font-family:var(--f-mono);font-size:1.25rem;font-weight:500;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.kpi .s{font-size:.78rem;color:var(--muted)}
+.kpi.hl{background:var(--accent-soft)}
+.kpi.warn .v{color:var(--warn)} .kpi.bad .v{color:var(--bad)} .kpi.good .v{color:var(--good)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+
+.tbl-wrap{overflow-x:auto;margin-inline:-4px}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th{font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600;text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.r,th.r{text-align:right} td.num{white-space:nowrap}
+tr.total td{font-weight:700;border-bottom:0;background:var(--sunk)}
+tr.click{cursor:pointer} tr.click:hover td{background:var(--sunk)}
+.neg{color:var(--bad)} .pos{color:var(--good)}
+
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:.72rem;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--sunk);color:var(--muted);white-space:nowrap}
+.chip.t-tranche{background:var(--accent-soft);color:var(--accent)}
+.chip.t-livraison{background:var(--ochre-soft);color:var(--ochre)}
+.chip.t-vente{background:var(--accent);color:var(--accent-ink)}
+.chip.ok{background:var(--accent-soft);color:var(--good)}
+.chip.warn{background:var(--warn-soft);color:var(--warn)}
+.chip.bad{background:var(--bad-soft);color:var(--bad)}
+.ref{font-family:var(--f-mono);font-size:.78rem;color:var(--muted)}
+
+.ops{display:flex;flex-direction:column}
+.op{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:4px 14px;padding:11px 6px;border-bottom:1px solid var(--line);cursor:pointer;align-items:start}
+.op:hover{background:var(--sunk)}
+.op .d{font-family:var(--f-mono);font-size:.82rem;color:var(--muted);padding-top:2px}
+.op .m{min-width:0;display:flex;flex-direction:column;gap:3px}
+.op .m .t{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.op .m .x{color:var(--muted);font-size:.84rem;overflow-wrap:anywhere}
+.op .v{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap;display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.op .v small{color:var(--muted);font-size:.78rem}
+.op.deleted{opacity:.5}
+.clip{display:inline-flex;align-items:center;gap:3px;font-size:.75rem;color:var(--muted)}
+.clip svg{width:13px;height:13px}
+.clip.none{color:var(--warn)}
+
+.filters{display:flex;flex-wrap:wrap;gap:8px}
+.filters select,.filters input{padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);min-width:0}
+.filters input{flex:1 1 200px}
+
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:12px;cursor:pointer;text-align:left}
+.card:hover{border-color:var(--accent);box-shadow:var(--shadow)}
+.card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.card dl{display:grid;grid-template-columns:1fr auto;gap:4px 10px;margin:0;font-size:.86rem}
+.card dt{color:var(--muted)} .card dd{margin:0;text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.meter{height:8px;border-radius:99px;background:var(--sunk);overflow:hidden;display:flex}
+.meter i{display:block;height:100%;background:var(--accent)}
+.meter i.o{background:var(--ochre)}
+
+.alerts{display:flex;flex-direction:column;gap:6px}
+.alert{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 12px;border-radius:8px;background:var(--warn-soft);font-size:.86rem}
+.alert.bad{background:var(--bad-soft)}
+.alert b{font-weight:600}
+.alert .sev{width:8px;height:8px;border-radius:50%;background:var(--warn)}
+.alert.bad .sev{background:var(--bad)}
+
+.sens{display:flex;flex-direction:column;gap:3px;font-size:.82rem}
+.sens-row{display:grid;grid-template-columns:70px minmax(0,1fr) 120px;gap:10px;align-items:center;padding:2px 4px;border-radius:6px;cursor:pointer;border:0;background:none;text-align:left}
+.sens-row:hover{background:var(--sunk)}
+.sens-row.on{background:var(--accent-soft);font-weight:700}
+.sens-bar{position:relative;height:12px}
+.sens-bar .axis{position:absolute;top:-2px;bottom:-2px;width:1px;background:var(--muted)}
+.sens-bar .b{position:absolute;top:0;height:100%;border-radius:3px}
+.sens-row .num{text-align:right;white-space:nowrap}
+
+.chart svg{width:100%;height:auto;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.8rem;color:var(--muted)}
+.legend i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.thumb{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface);display:flex;flex-direction:column;cursor:pointer;text-align:left;padding:0}
+.thumb .img{aspect-ratio:4/3;background:var(--sunk);display:grid;place-items:center;overflow:hidden;max-width:100%}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.thumb .img span{font-family:var(--f-mono);font-weight:600;color:var(--muted)}
+.thumb .cap{padding:7px 8px;font-size:.72rem;font-family:var(--f-mono);overflow-wrap:anywhere;line-height:1.35}
+.thumb .cap small{display:block;color:var(--muted);font-family:var(--f-body)}
+.group-title{display:flex;align-items:baseline;gap:8px;margin-top:6px}
+.group-title .ref{font-size:.78rem}
+
+.timeline{display:flex;flex-direction:column}
+.ev{display:grid;grid-template-columns:118px minmax(0,1fr);gap:12px;padding:12px 4px;border-bottom:1px solid var(--line)}
+.ev .when{font-family:var(--f-mono);font-size:.78rem;color:var(--muted)}
+.ev .what{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ev .who{font-size:.8rem;color:var(--muted)}
+.diff{font-size:.8rem;display:flex;flex-direction:column;gap:2px;font-family:var(--f-mono);overflow-wrap:anywhere}
+.diff del{color:var(--bad);text-decoration:line-through} .diff ins{color:var(--good);text-decoration:none}
+
+.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field.full{grid-column:1/-1}
+.field label{font-size:.78rem;font-weight:600;color:var(--muted)}
+.field input,.field select,.field textarea{padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--bg);width:100%}
+.field input.calc{background:var(--accent-soft);border-color:transparent;font-family:var(--f-mono)}
+.field .hint{font-size:.75rem;color:var(--muted)}
+.yellow{background:var(--ochre-soft)!important}
+
+.overlay{position:fixed;inset:0;background:rgba(10,14,12,.5);display:flex;align-items:flex-start;justify-content:center;z-index:50;overflow-y:auto;padding-inline:16px;padding-block:calc(40px + env(safe-area-inset-top,0px)) 40px}
+.modal{background:var(--surface);border-radius:14px;width:100%;max-width:620px;box-shadow:var(--shadow);display:flex;flex-direction:column}
+.modal-head{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line);gap:10px}
+.modal-body{padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+.modal-foot{padding:14px 20px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between}
+.preview{display:flex;flex-wrap:wrap;gap:16px;padding:10px 12px;border-radius:8px;background:var(--sunk);font-size:.86rem}
+.preview b{font-family:var(--f-mono)}
+.plist{display:flex;flex-direction:column;gap:6px}
+.pitem{display:flex;align-items:center;gap:10px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:.8rem}
+.pitem .n{flex:1;min-width:0;overflow-wrap:anywhere;font-family:var(--f-mono)}
+.pitem img{width:40px;height:40px;object-fit:cover;border-radius:5px}
+.drop{border:1.5px dashed var(--line);border-radius:8px;padding:14px;text-align:center;color:var(--muted);font-size:.86rem;cursor:pointer;display:block}
+.drop:hover{border-color:var(--accent);color:var(--ink)}
+.typepick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.typepick button{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:14px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:3px}
+.typepick button:hover{border-color:var(--accent)}
+.typepick b{font-family:var(--f-display);font-size:1rem}
+.typepick small{color:var(--muted)}
+
+.fab{position:fixed;right:22px;bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:40;border:0;border-radius:99px;background:var(--accent);color:var(--accent-ink);padding:14px 20px;font-weight:700;display:flex;gap:8px;align-items:center;box-shadow:var(--shadow);cursor:pointer}
+.fab svg{width:18px;height:18px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(86px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:60;font-size:.88rem;max-width:calc(100% - 32px)}
+.empty{padding:28px;text-align:center;color:var(--muted);display:flex;flex-direction:column;gap:10px;align-items:center}
+.muted{color:var(--muted)}
+.note{font-size:.84rem;color:var(--muted)}
+.lb{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px}
+.lb img{max-width:100%;max-height:80vh;border-radius:6px}
+.lb .cap{color:#fff;font-family:var(--f-mono);font-size:.8rem;text-align:center;overflow-wrap:anywhere}
+.back{border:0;background:none;color:var(--muted);cursor:pointer;padding:0;font-weight:600;display:inline-flex;gap:4px;align-items:center}
+
+.pricectl{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.pricectl input[type=range]{flex:1 1 180px;accent-color:var(--accent);min-width:0}
+.pricectl .pn{display:inline-flex;align-items:center;gap:6px;font-size:.85rem;color:var(--muted)}
+.pricectl input[type=number]{width:96px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;font-family:var(--f-mono);color:var(--ink)}
+.demo-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px;align-items:start}
+.trs{display:flex;flex-direction:column;gap:8px}
+.tr-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end}
+table.matrix th{text-transform:none;letter-spacing:0;font-family:var(--f-mono);font-size:.76rem}
+table.matrix td.cell{cursor:pointer;font-size:.8rem;border:1px solid var(--surface)}
+table.matrix td.cell:hover{outline:2px solid var(--ink);outline-offset:-2px}
+table.matrix td.on{outline:2px solid var(--ink);outline-offset:-2px;font-weight:700}
+pre.code{background:var(--sunk);border-radius:8px;padding:12px;overflow-x:auto;font-family:var(--f-mono);font-size:.78rem;margin:0;white-space:pre}
+details summary{cursor:pointer}
+.lockbtn{margin-left:auto;padding:6px}.lockbtn svg{width:18px;height:18px}
+@media (min-width:861px){.brand{width:100%}}
+@media (min-width:1600px){.main{max-width:1480px}}
+.rc-box{font-size:1.2rem;letter-spacing:.06em;text-align:center;padding:14px;border-radius:10px;background:var(--accent-soft);user-select:all;overflow-wrap:anywhere}
+.inline-in{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);min-width:0;flex:1 1 160px}
+@media (max-width:1100px){.demo-grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:860px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .side{position:sticky;top:env(safe-area-inset-top,0px);height:auto;z-index:30;border-right:0;border-bottom:1px solid var(--line);padding:10px 16px 0;gap:8px}
+  .side-top{display:flex;gap:10px;align-items:center;justify-content:space-between}
+  .brand small{display:none}
+  .camp-pick{flex:1;min-width:0;max-width:240px} .camp-pick label{display:none}
+  .camp-pick select{padding:6px 8px}
+  .nav{flex-direction:row;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding-inline:12px}
+  .nav::-webkit-scrollbar{display:none}
+  .nav button{padding:9px 10px 11px;border-radius:0;border-bottom:2px solid transparent}
+  .nav button[aria-current="page"]{background:none;border-bottom-color:var(--accent)}
+  .nav svg{display:none}
+  .side-foot{display:none}
+  .main{padding-inline:16px;padding-block:18px 110px;gap:16px}
+  .grid2,.form-grid{grid-template-columns:minmax(0,1fr)}
+  .op{grid-template-columns:minmax(0,1fr) auto}
+  .op .d{grid-column:1/-1;padding:0}
+  .ev{grid-template-columns:minmax(0,1fr)}
+  .kpi{flex-basis:140px;padding:12px}.kpi .v{font-size:1rem}
+  .sens-row{grid-template-columns:62px minmax(0,1fr) 104px}
+  .fab span{display:none} .fab{padding:16px}
+}
+@media (min-width:861px){.side-top{display:flex;flex-direction:column;gap:18px}}
+@media (prefers-reduced-motion:no-preference){.card,.btn{transition:border-color .15s,box-shadow .15s}}
+</style>
+
+<div class="app">
+  <aside class="side" id="side"></aside>
+  <main class="main" id="main"></main>
+</div>
+<div id="modal"></div>
+<div id="lb"></div>
+<div id="toast"></div>
+<button class="fab" id="fab" data-act="pick" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>Nouvelle saisie</span></button>
+
+<script>
+"use strict";
+/* ============ utilitaires ============ */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const nf0 = new Intl.NumberFormat("fr-FR", {maximumFractionDigits: 0});
+const nf1 = new Intl.NumberFormat("fr-FR", {minimumFractionDigits: 1, maximumFractionDigits: 1});
+const N = v => (typeof v === "number" && isFinite(v)) ? v : (parseFloat(String(v ?? "").replace(/\s/g, "").replace(",", ".")) || 0);
+const cfa = v => nf0.format(Math.round(v || 0)) + " CFA";
+const fkg = v => nf0.format(Math.round(v || 0)) + " F/kg";
+const kgs = v => nf0.format(Math.round(v || 0)) + " kg";
+const tonnes = v => nf1.format((v || 0) / 1000) + " t";
+const pct = v => nf1.format((v || 0) * 100) + " %";
+const dfr = iso => iso ? iso.split("-").reverse().join("/") : "sans date";
+const pad = n => String(n).padStart(2, "0");
+const todayISO = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+const nowISO = () => new Date().toISOString();
+const dtfr = iso => { if (!iso) return ""; const d = new Date(iso); return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+const rid = (p = "") => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const slug = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "x";
+const daysBetween = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
+const lsGet = k => { try { return localStorage.getItem("rc_" + k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem("rc_" + k, v); } catch (e) {} };
+
+const I = {
+  dash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
+  cols: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.8-3.4 3.2-5 6-5s5.2 1.6 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.2c2.4.2 4.2 1.8 5 4.8"/></svg>',
+  ops: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>',
+  dep: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16v12H4z"/><path d="M4 11h16M8 3v4M16 3v4"/></svg>',
+  vente: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 17l5-5 4 4 7-8"/><path d="M15 8h5v5"/></svg>',
+  pieces: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h4"/></svg>',
+  journal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  demo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+  ctrl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg>',
+  set: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>',
+  clip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11l-8.5 8.5a5 5 0 01-7-7L13 4a3.3 3.3 0 014.7 4.7L9.2 17.2a1.7 1.7 0 01-2.4-2.4L14.5 7"/></svg>',
+  dl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+  leaf: '<svg viewBox="0 0 24 24" fill="none" stroke="var(--accent-ink)" stroke-width="2" stroke-linecap="round"><path d="M5 19C5 10 11 5 20 4c-1 9-6 15-15 15z"/><path d="M5 19l8-8"/></svg>',
+};
+
+const TYPES = {
+  tranche:   {label: "Tranche d'achat",    short: "Achat",       prefix: "ACH", coll: true,  help: "Argent remis au collecteur pour acheter"},
+  livraison: {label: "Livraison pesée",    short: "Livraison",   prefix: "LIV", coll: true,  help: "Kilos pesés à l'entrée du magasin"},
+  commission:{label: "Commission versée",  short: "Commission",  prefix: "COM", coll: true,  help: "Commission payée au collecteur"},
+  frais:     {label: "Frais collecteur",   short: "Frais coll.", prefix: "FRC", coll: true,  help: "Déplacement, pneu, réparation…"},
+  depense:   {label: "Dépense hors achat", short: "Dépense",     prefix: "DEP", coll: false, help: "Matériel, loyer, frais de retrait…"},
+  vente:     {label: "Vente",              short: "Vente",       prefix: "VTE", coll: false, help: "Quantité vendue et prix obtenu"},
+};
+const FIELDS = {
+  tranche: ["date", "collectorId", "montant", "prixKg", "tauxComm", "etat", "note"],
+  livraison: ["date", "collectorId", "kg", "sacs", "note"],
+  commission: ["date", "collectorId", "montant", "note"],
+  frais: ["date", "collectorId", "montant", "raison", "note"],
+  depense: ["date", "montant", "categorie", "raison", "note"],
+  vente: ["date", "kg", "prixKg", "acheteur", "note"],
+};
+const FL = {date: "Date", collectorId: "Collecteur", montant: "Montant (CFA)", prixKg: "Prix (F/kg)", tauxComm: "Commission (F/kg)", etat: "État", note: "Note", kg: "Poids (kg)", sacs: "Sacs", raison: "Motif", categorie: "Catégorie", acheteur: "Acheteur", pieces: "Pièces"};
+const NUMF = new Set(["montant", "prixKg", "tauxComm", "kg", "sacs"]);
+const ETATS = ["Validé", "En cours", "Non entamé"];
+const CATS = ["Matériel", "Transport", "Loyer", "Frais de retrait", "Commission", "Divers"];
+const DEFAULT_PARAMS = {venteMin: 250, venteMax: 750, ventePas: 10, achatMin: 100, achatMax: 350, achatPas: 5, prixVenteHyp: 400, tauxPerte: 0.05, commStandard: 20, prixPlafond: 250, loyerMensuel: 20000, moisStockage: 5, magasin: "", debut: "", prixListe: [250, 280, 300, 320, 350, 380, 400, 420, 440, 460, 480, 500, 550, 600, 650, 700], tauxComm: [20, 15, 10]};
+
+/* ============ état ============ */
+const S = {
+  C: null, db: null, user: null, assets: null, dl: null, myId: null, canWrite: true, noDb: false,
+  camps: [], campsLoaded: false, cid: null, cols: [], ops: [], jr: [], opsLoaded: false, unsub: [],
+  tab: lsGet("tab") || "dash", colView: null, price: null,
+  f: {type: "", col: "", q: "", del: false}, demo: null, scens: [], delArm: null, jf: "", names: {}, nameReq: new Set(), online: true,
+};
+const camp = () => S.camps.find(c => c.id === S.cid) || null;
+const P = () => {
+  const cp = camp()?.params || {}; const p = Object.assign({}, DEFAULT_PARAMS, cp);
+  if (cp.venteMin == null && (cp.prixListe || []).length) { p.venteMin = Math.min(...cp.prixListe); p.venteMax = Math.max(...cp.prixListe); }
+  return p;
+};
+const colName = id => S.cols.find(c => c.id === id)?.name || (id ? "(collecteur inconnu)" : "");
+const live = () => S.ops.filter(o => !o.deleted);
+
+/* ============ calculs (mêmes règles que le tableur) ============ */
+function compute() {
+  const p = P(); const ops = live();
+  const by = {};
+  const ens = id => by[id] || (by[id] = {id, name: colName(id), inj: 0, kg: 0, liv: 0, sacs: 0, due: 0, paid: 0, frais: 0, nT: 0});
+  S.cols.forEach(c => ens(c.id));
+  let dep = 0, vKg = 0, vMt = 0; const depCat = {};
+  for (const o of ops) {
+    if (o.type === "tranche") { const c = ens(o.collectorId); const k = N(o.prixKg) ? N(o.montant) / N(o.prixKg) : 0; c.inj += N(o.montant); c.kg += k; c.due += k * N(o.tauxComm); c.nT++; }
+    else if (o.type === "livraison") { const c = ens(o.collectorId); c.liv += N(o.kg); c.sacs += N(o.sacs); }
+    else if (o.type === "commission") ens(o.collectorId).paid += N(o.montant);
+    else if (o.type === "frais") ens(o.collectorId).frais += N(o.montant);
+    else if (o.type === "depense") { dep += N(o.montant); const k = o.categorie || "Divers"; depCat[k] = (depCat[k] || 0) + N(o.montant); }
+    else if (o.type === "vente") { vKg += N(o.kg); vMt += N(o.kg) * N(o.prixKg); }
+  }
+  const rows = Object.values(by).filter(r => r.nT || r.liv || r.paid || r.frais || S.cols.find(c => c.id === r.id && !c.archived));
+  rows.forEach(r => { r.pm = r.kg ? r.inj / r.kg : 0; r.nl = r.kg - r.liv; r.nlCfa = r.nl * r.pm; r.reste = r.due - r.paid; });
+  const t = rows.reduce((a, r) => { for (const k of ["inj", "kg", "liv", "sacs", "due", "paid", "frais", "nl", "nlCfa"]) a[k] += r[k]; return a; }, {inj: 0, kg: 0, liv: 0, sacs: 0, due: 0, paid: 0, frais: 0, nl: 0, nlCfa: 0});
+  const totalInjecte = t.inj + dep + t.frais;
+  const cout = totalInjecte + t.due;
+  const enStock = Math.max(0, t.liv - vKg);
+  const vendable = enStock * (1 - N(p.tauxPerte));
+  const seuil = vendable ? (cout - vMt) / vendable : 0;
+  const scen = price => { const recette = vendable * price; const benef = vMt + recette - cout; return {recette, benef, rend: totalInjecte ? benef / totalInjecte : 0}; };
+  const benefReel = vMt - cout;
+  return {p, rows, t, dep, depCat, totalInjecte, cout, vendable, seuil, scen, pm: t.kg ? t.inj / t.kg : 0,
+    attente: t.due - t.paid, vKg, vMt, vPm: vKg ? vMt / vKg : 0, restant: enStock, enStock, benefReel, rendReel: totalInjecte ? benefReel / totalInjecte : 0};
+}
+const opKg = o => o.type === "tranche" ? (N(o.prixKg) ? N(o.montant) / N(o.prixKg) : 0) : N(o.kg);
+const opAmount = o => o.type === "vente" ? N(o.kg) * N(o.prixKg) : o.type === "livraison" ? 0 : N(o.montant);
+
+/* ============ contrôles ============ */
+function controls() {
+  const p = P(); const today = todayISO(); const out = [];
+  for (const o of live()) {
+    const lab = (o.ref || TYPES[o.type].prefix) + (o.collectorId && TYPES[o.type].coll ? " · " + colName(o.collectorId) : "");
+    if (!o.date) out.push({sev: "bad", op: o.id, msg: "Date manquante", lab});
+    else if (o.date > today) out.push({sev: "bad", op: o.id, msg: "Date dans le futur (" + dfr(o.date) + ")", lab});
+    else if (p.debut && o.date < p.debut) out.push({sev: "warn", op: o.id, msg: "Date avant le début de campagne (" + dfr(o.date) + ")", lab});
+    if (o.type === "tranche" && N(p.prixPlafond) && N(o.prixKg) > N(p.prixPlafond)) out.push({sev: "warn", op: o.id, msg: "Prix " + fkg(o.prixKg) + " au-dessus du plafond de " + fkg(p.prixPlafond), lab});
+    if (o.type === "tranche" && o.etat === "Non entamé" && o.date && o.date <= today && daysBetween(o.date, today) > 30) out.push({sev: "warn", op: o.id, msg: "Fonds de " + cfa(o.montant) + " non entamés depuis " + daysBetween(o.date, today) + " jours", lab});
+    if (o.type === "livraison" && !N(o.sacs)) out.push({sev: "warn", op: o.id, msg: "Nombre de sacs non renseigné", lab});
+  }
+  const k = compute();
+  for (const r of k.rows) {
+    if (r.nl < -0.5) out.push({sev: "bad", col: r.id, msg: kgs(-r.nl) + " livrés en plus des kilos achetés : vérifier les pesées ou une tranche manquante", lab: r.name});
+    if (r.reste < -0.5) out.push({sev: "bad", col: r.id, msg: "Commission versée supérieure à la commission due de " + cfa(-r.reste), lab: r.name});
+  }
+  return out;
+}
+
+/* ============ noms (journal) ============ */
+let nameTimer = null;
+function who(id) {
+  if (!id) return "Inconnu";
+  if (id === "import") return "Import du tableur";
+  if (id === S.myId) return "Vous";
+  if (!(id in S.names)) { S.nameReq.add(id); if (!nameTimer && S.user) nameTimer = setTimeout(resolveNames, 60); return "Membre"; }
+  return S.names[id] || "Membre";
+}
+async function resolveNames() {
+  nameTimer = null; const ids = [...S.nameReq]; S.nameReq.clear(); if (!ids.length) return;
+  try { const ps = await S.user.profiles(ids); ids.forEach(id => S.names[id] = ps[id]?.name || ""); } catch (e) { ids.forEach(id => S.names[id] = ""); }
+  render();
+}
+
+/* ============ base de données ============ */
+const opsCol = () => S.db.collection("campaigns/" + S.cid + "/ops");
+const colsCol = () => S.db.collection("campaigns/" + S.cid + "/collectors");
+const jrCol = () => S.db.collection("campaigns/" + S.cid + "/journal");
+
+function selectCamp(id) {
+  S.unsub.forEach(u => { try { u(); } catch (e) {} }); S.unsub = [];
+  S.cid = id; S.cols = []; S.ops = []; S.jr = []; S.opsLoaded = false; S.colView = null; S.price = null; S.demo = null; S.scens = [];
+  lsSet("cid", id);
+  if (!id) { render(); return; }
+  const onErr = e => { S.online = false; toast("Connexion à la base interrompue (" + (e?.code || "erreur") + "). Rechargez la page."); render(); };
+  S.unsub.push(colsCol().onSnapshot(s => { S.cols = s.docs.map(d => ({id: d.id, ...d.data()})).sort((a, b) => (a.name || "").localeCompare(b.name || "")); render(); }, onErr));
+  S.unsub.push(opsCol().onSnapshot(s => { S.ops = s.docs.map(d => ({id: d.id, ...d.data()})); S.opsLoaded = true; render(); }, onErr));
+  S.unsub.push(S.db.collection("campaigns/" + id + "/scenarios").onSnapshot(s => { S.scens = s.docs.map(d => ({id: d.id, ...d.data()})).sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || "")); if (S.tab === "demo") render(); }, () => {}));
+  S.unsub.push(jrCol().orderBy("at", "desc").limit(600).onSnapshot(s => { S.jr = s.docs.map(d => ({id: d.id, ...d.data()})); render(); }, onErr));
+  render();
+}
+
+async function journal(entry) {
+  try { await jrCol().doc(rid("j")).set({at: nowISO(), by: S.myId || "", ...entry}); }
+  catch (e) { toast("Opération enregistrée, mais le journal n'a pas pu être écrit (" + (e?.code || "erreur") + ")."); }
+}
+function fmtVal(f, v) {
+  if (v === undefined || v === null || v === "") return "vide";
+  if (f === "collectorId") return colName(v);
+  if (f === "date") return dfr(v);
+  if (f === "montant") return cfa(v);
+  if (f === "prixKg" || f === "tauxComm") return fkg(v);
+  if (f === "kg") return kgs(v);
+  if (f === "pieces") return (v || []).length + " pièce(s)";
+  return String(v);
+}
+function diff(type, a, b) {
+  const ch = [];
+  for (const f of [...FIELDS[type], "pieces"]) {
+    const va = f === "pieces" ? (a?.pieces || []).map(x => x.name).join(", ") : a?.[f];
+    const vb = f === "pieces" ? (b?.pieces || []).map(x => x.name).join(", ") : b?.[f];
+    if (String(va ?? "") !== String(vb ?? "")) ch.push({field: FL[f], from: f === "pieces" ? (va || "aucune") : fmtVal(f, va), to: f === "pieces" ? (vb || "aucune") : fmtVal(f, vb)});
+  }
+  return ch;
+}
+function opSummary(o) {
+  const c = o.collectorId && TYPES[o.type].coll ? colName(o.collectorId) + " · " : "";
+  if (o.type === "tranche") return c + cfa(o.montant) + " à " + fkg(o.prixKg);
+  if (o.type === "livraison") return c + kgs(o.kg) + (N(o.sacs) ? ", " + o.sacs + " sacs" : "");
+  if (o.type === "vente") return kgs(o.kg) + " à " + fkg(o.prixKg) + " = " + cfa(opAmount(o));
+  return c + cfa(o.montant) + (o.raison ? " · " + o.raison : "");
+}
+async function saveOp(before, after, action) {
+  try {
+    await opsCol().doc(after.id).set(after);
+    await journal({action, opId: after.id, opType: after.type, ref: after.ref || "", summary: TYPES[after.type].label + " · " + opSummary(after), changes: action === "modification" ? diff(after.type, before, after) : []});
+    return true;
+  } catch (e) { handleWriteError(e); return false; }
+}
+function handleWriteError(e) {
+  const c = e?.code;
+  if (c === "invalid_argument") { S.canWrite = false; toast("Vous avez un accès en lecture seule à ce registre."); render(); }
+  else if (c === "quota_exceeded") toast("La base est pleine : archivez ou exportez puis supprimez une ancienne campagne.");
+  else toast("Enregistrement impossible (" + (c || "erreur") + "). Réessayez dans un instant.");
+}
+function nextRef(type) {
+  const pre = TYPES[type].prefix; let max = 0;
+  S.ops.forEach(o => { if (o.type === type && o.ref) { const n = parseInt(o.ref.split("-")[1], 10); if (n > max) max = n; } });
+  return pre + "-" + String(max + 1).padStart(3, "0");
+}
+
+/* ============ pièces justificatives ============ */
+async function compressImage(file) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 400000) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const s = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * s); cv.height = Math.round(bmp.height * s);
+    cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+    const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", 0.82));
+    return blob && blob.size < file.size ? blob : file;
+  } catch (e) { return file; }
+}
+const extOf = (file, type) => type === "application/pdf" ? "pdf" : type === "image/png" ? "png" : type === "image/webp" ? "webp" : "jpg";
+function pieceName(op, n, ext) {
+  const code = camp()?.code || "CAMP";
+  const who = op.collectorId && TYPES[op.type].coll ? slug(colName(op.collectorId)) : (op.type === "vente" ? "VENTE" : "GENERAL");
+  return [code, who, op.ref || TYPES[op.type].prefix, op.date || "sans-date", n].join("_") + "." + ext;
+}
+async function uploadPieces(op, files, onProgress) {
+  const out = []; let n = (op.pieces || []).length;
+  for (let i = 0; i < files.length; i++) {
+    onProgress && onProgress(i + 1, files.length);
+    const f = files[i]; const blob = await compressImage(f);
+    const type = blob.type || f.type || (/\.pdf$/i.test(f.name) ? "application/pdf" : "image/jpeg");
+    const ext = extOf(f, type);
+    n++; const name = pieceName(op, n, ext);
+    const r = await S.assets.upload(blob, window.__DESKTOP__ ? {type, name, folder: (camp()?.code || "CAMP") + "/" + pieceFolder(op)} : {type});
+    out.push({id: r.id, name, orig: f.name, ctype: r.contentType, size: r.sizeBytes, at: nowISO(), by: S.myId || ""});
+  }
+  return out;
+}
+const pieceUrl = p => "/_blob/" + p.id;
+function showPiece(p) {
+  if (/^image\//.test(p.ctype)) {
+    $("#lb").innerHTML = '<div class="lb" data-act="lbclose"><img src="' + pieceUrl(p) + '" alt="' + esc(p.name) + '"><div class="cap">' + esc(p.name) + '<br>Fichier d\'origine : ' + esc(p.orig || "") + ' · ajouté le ' + dtfr(p.at) + ' par ' + esc(who(p.by)) + '</div><button class="btn">Fermer</button></div>';
+  } else {
+    $("#lb").innerHTML = '<div class="lb" data-act="lbclose"><div class="cap">' + esc(p.name) + '</div><a class="btn" target="_blank" rel="noopener" href="' + pieceUrl(p) + '">Ouvrir le PDF</a><button class="btn">Fermer</button></div>';
+  }
+}
+
+/* ============ rendu : cadre ============ */
+const TABS = [
+  ["dash", "Tableau de bord", "dash"], ["cols", "Collecteurs", "cols"], ["ops", "Opérations", "ops"],
+  ["dep", "Dépenses", "dep"], ["vente", "Ventes", "vente"], ["pieces", "Pièces", "pieces"],
+  ["demo", "Démo", "demo"], ["ctrl", "Contrôles", "ctrl"], ["journal", "Journal", "journal"], ["set", "Paramètres", "set"],
+];
+function renderSide() {
+  const c = camp(); const nCtrl = S.opsLoaded ? controls().length : 0;
+  const opts = S.camps.slice().sort((a, b) => (a.archived ? 1 : 0) - (b.archived ? 1 : 0) || (b.annee || 0) - (a.annee || 0))
+    .map(x => '<option value="' + esc(x.id) + '"' + (x.id === S.cid ? " selected" : "") + ">" + esc(x.name) + (x.archived ? " (archivée)" : "") + "</option>").join("");
+  $("#side").innerHTML =
+    '<div class="side-top"><div class="brand"><div class="brand-mark">' + I.leaf + '</div><div><b>Registre Collecte</b><small>Achats, stock, ventes</small></div>' + (AUTH() ? '<button class="btn ghost lockbtn" data-act="lock" title="Verrouiller" aria-label="Verrouiller"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></button>' : "") + '</div>' +
+    (S.camps.length ? '<div class="camp-pick"><label for="campSel">Campagne</label><select id="campSel">' + opts + '</select></div>' : "") + "</div>" +
+    (c ? '<nav class="nav" aria-label="Sections">' + TABS.map(([k, l, ic]) => '<button data-act="tab" data-v="' + k + '"' + (S.tab === k ? ' aria-current="page"' : "") + ">" + I[ic] + "<span>" + l + "</span>" + (k === "ctrl" && nCtrl ? '<span class="count">' + nCtrl + "</span>" : "") + "</button>").join("") + "</nav>" : "") +
+    '<div class="side-foot"><div class="sync"><span class="dot ' + (S.noDb ? "ko" : S.online ? "ok" : "ko") + '"></span>' + (S.noDb ? "Hors ligne : ouvrir depuis Claude" : S.online ? "Synchronisé en direct" : "Connexion perdue") + "</div>" +
+    "<div>" + (AUTH() ? esc(AUTH().name) + " · " + ROLE_L[AUTH().role] : (S.canWrite ? "Accès en saisie" : "Accès en lecture seule")) + "</div>" + (AUTH() ? '<button class="btn" data-act="lock">Verrouiller</button>' : "") + "</div>";
+}
+function render() {
+  const ae = document.activeElement; const fid = ae && ae.id && $("#main").contains(ae) ? ae.id : null; const sel = fid && ae.selectionStart != null ? [ae.selectionStart, ae.selectionEnd] : null;
+  renderSide();
+  $("#fab").hidden = !(camp() && S.canWrite && !S.noDb && !camp().archived);
+  $("#main").innerHTML = body();
+  if (fid) { const el = document.getElementById(fid); if (el) { el.focus(); if (sel && el.setSelectionRange) try { el.setSelectionRange(sel[0], sel[1]); } catch (e) {} } }
+}
+function body() {
+  if (S.noDb) return '<div class="section empty"><h2>Base de données indisponible</h2><p>Ouvrez ce registre depuis son lien Claude, connecté à votre compte, pour voir et saisir les données.</p></div>';
+  if (!S.campsLoaded) return '<div class="section empty"><p>Chargement du registre…</p></div>';
+  if (!camp()) return firstCampaign();
+  if (!S.opsLoaded) return '<div class="section empty"><p>Chargement de la campagne…</p></div>';
+  switch (S.tab) {
+    case "cols": return S.colView ? viewCollector(S.colView) : viewCollectors();
+    case "ops": return viewOps();
+    case "dep": return viewDepenses();
+    case "vente": return viewVentes();
+    case "pieces": return viewPieces();
+    case "ctrl": return viewControls();
+    case "journal": return viewJournal();
+    case "demo": return viewDemo();
+    case "set": return viewSettings();
+    default: return viewDash();
+  }
+}
+function head(title, sub, actions = "") {
+  const c = camp();
+  return '<div class="page-head"><div><div class="eyebrow">' + esc(c?.name || "") + (c?.archived ? " · archivée" : "") + "</div><h1>" + title + "</h1>" + (sub ? "<p>" + sub + "</p>" : "") + '</div><div class="row">' + actions + "</div></div>";
+}
+const kpi = (l, v, s = "", cls = "") => '<div class="kpi ' + cls + '"><span class="l">' + l + '</span><span class="v">' + v + "</span>" + (s ? '<span class="s">' + s + "</span>" : "") + "</div>";
+const dlBtn = (act, label, v = "") => S.dl ? '<button class="btn" data-act="' + act + '"' + (v ? ' data-v="' + esc(v) + '"' : "") + ">" + I.dl + label + "</button>" : "";
+
+/* ============ tableau de bord ============ */
+function viewDash() {
+  const k = compute(); const p = k.p;
+  const price = S.price ?? N(p.prixVenteHyp); const sc = k.scen(price);
+  const ctrl = controls(); const sansPiece = live().filter(o => ["tranche", "depense", "vente", "commission"].includes(o.type) && !(o.pieces || []).length).length;
+  let h = head("Tableau de bord", esc(camp().produit || "") + (p.magasin ? " · magasin de " + esc(p.magasin) : "") + " · " + live().length + " opérations", dlBtn("xlsx", "Exporter la campagne"));
+  h += '<div class="section"><div class="section-head"><h2>Achats et stock</h2></div><div class="kpis">' +
+    kpi("Stock acheté", tonnes(k.t.kg), kgs(k.t.kg)) + kpi("Prix moyen d'achat", fkg(k.pm), "plafond " + fkg(p.prixPlafond)) + kpi("Total injecté", cfa(k.totalInjecte), "achats " + cfa(k.t.inj)) +
+    kpi("Livré au magasin", kgs(k.t.liv), nf0.format(k.t.sacs) + " sacs") + kpi("Non livré (risque)", kgs(k.t.nl), "", k.t.nl > 0.5 ? "warn" : "") + kpi("Non livré en CFA", cfa(k.t.nlCfa), "", k.t.nlCfa > 0.5 ? "warn" : "") +
+    "</div></div>";
+  h += '<div class="grid2"><div class="section"><div class="section-head"><h2>Scénario de vente</h2></div>' + priceCtl("dp", price, p.venteMin, p.venteMax, p.ventePas, "Prix de vente") + '<div id="scenBox">' + scenBox(k, price) + "</div></div>";
+  h += '<div class="section"><div class="section-head"><h2>Ventes réelles à ce jour</h2><button class="btn" data-act="add" data-v="vente"' + (S.canWrite ? "" : " hidden") + ">Saisir une vente</button></div>" +
+    (k.vKg ? '<div class="kpis">' + kpi("Quantité vendue", kgs(k.vKg), "prix moyen " + fkg(k.vPm)) + kpi("Montant encaissé", cfa(k.vMt)) + kpi("Stock en magasin", kgs(k.enStock)) +
+      kpi("Bénéfice réel à ce jour", cfa(k.benefReel), "rendement " + pct(k.rendReel), k.benefReel >= 0 ? "good" : "bad") + "</div>" + '<p class="note">Le bénéfice réel devient définitif quand tout le stock est vendu.</p>'
+     : '<p class="note">Aucune vente enregistrée. Les chiffres de gauche sont une simulation sur le stock en magasin.</p>') +
+    '<div class="kpis">' + kpi("Coût total campagne", cfa(k.cout), "injecté + commissions dues") + kpi("Commissions en attente", cfa(k.attente), "dues " + cfa(k.t.due) + ", versées " + cfa(k.t.paid), k.attente > 0.5 ? "warn" : "") + "</div></div></div>";
+  h += '<div class="section"><div class="section-head"><h2>Synthèse par collecteur</h2><button class="btn ghost" data-act="tab" data-v="cols">Voir les fiches</button></div>' + colTable(k) + "</div>";
+  h += '<div class="section chart"><div class="section-head"><h2>Kilos achetés et livrés au fil de la campagne</h2><div class="legend"><span><i style="background:var(--accent)"></i>Achetés (cumul)</span><span><i style="background:var(--ochre)"></i>Livrés au magasin (cumul)</span><span><i style="background:var(--muted)"></i>Vendus (cumul)</span></div></div>' + flowChart() + "</div>";
+  if (ctrl.length || sansPiece) h += '<div class="section"><div class="section-head"><h2>À vérifier</h2><button class="btn ghost" data-act="tab" data-v="ctrl">Tous les contrôles (' + ctrl.length + ")</button></div><div class=\"alerts\">" + ctrl.slice(0, 4).map(alertRow).join("") +
+    (sansPiece ? '<div class="alert"><span class="sev"></span><span><b>' + sansPiece + " opérations</b> d'argent sans pièce justificative jointe</span><button class=\"btn ghost\" data-act=\"nopiece\">Voir</button></div>" : "") + "</div></div>";
+  return h;
+}
+function colTable(k) {
+  const tr = r => '<tr class="click" data-act="col" data-v="' + esc(r.id) + '"><td><b>' + esc(r.name) + '</b></td><td class="r num">' + cfa(r.inj) + '</td><td class="r num">' + kgs(r.kg) + '</td><td class="r num">' + fkg(r.pm) + '</td><td class="r num">' + kgs(r.liv) + '</td><td class="r num ' + (r.nl < -0.5 ? "neg" : "") + '">' + kgs(r.nl) + '</td><td class="r num">' + cfa(r.nlCfa) + '</td><td class="r num">' + cfa(r.due) + '</td><td class="r num">' + cfa(r.paid) + '</td><td class="r num">' + cfa(r.reste) + '</td><td class="r num">' + cfa(r.frais) + "</td></tr>";
+  const t = k.t;
+  return '<div class="tbl-wrap"><table><thead><tr><th>Collecteur</th><th class="r">Injecté</th><th class="r">Kg achetés</th><th class="r">Prix moy.</th><th class="r">Livrés</th><th class="r">Non livrés</th><th class="r">Non livrés CFA</th><th class="r">Comm. due</th><th class="r">Comm. versée</th><th class="r">Reste à payer</th><th class="r">Frais</th></tr></thead><tbody>' +
+    k.rows.map(tr).join("") + '<tr class="total"><td>Total</td><td class="r num">' + cfa(t.inj) + '</td><td class="r num">' + kgs(t.kg) + '</td><td class="r num">' + fkg(k.pm) + '</td><td class="r num">' + kgs(t.liv) + '</td><td class="r num">' + kgs(t.nl) + '</td><td class="r num">' + cfa(t.nlCfa) + '</td><td class="r num">' + cfa(t.due) + '</td><td class="r num">' + cfa(t.paid) + '</td><td class="r num">' + cfa(t.due - t.paid) + '</td><td class="r num">' + cfa(t.frais) + "</td></tr></tbody></table></div>";
+}
+function scenBox(k, price) {
+  const sc = k.scen(price); const p = k.p;
+  return '<div class="kpis">' + kpi("Stock en magasin", kgs(k.enStock), "livré" + (k.vKg ? " moins vendu" : "") + ", hors " + kgs(Math.max(0, k.t.nl)) + " non livrés") + kpi("Stock vendable", kgs(k.vendable), "après " + pct(p.tauxPerte) + " de perte") + kpi("Recette attendue", cfa(sc.recette), "stock vendable × " + fkg(price)) + kpi("Bénéfice net", cfa(sc.benef), "", sc.benef >= 0 ? "good" : "bad") +
+    kpi("Rendement / injecté", pct(sc.rend), "", sc.rend >= 0 ? "good" : "bad") + kpi("Seuil de rentabilité", fkg(k.seuil), "prix minimum pour ne rien perdre", "hl") + "</div>" + sensitivity(k, price);
+}
+function priceCtl(id, val, min, max, step, label) {
+  min = N(min); max = Math.max(N(max), min + N(step)); step = N(step) || 1;
+  return '<div class="pricectl"><label for="' + id + '_n" class="eyebrow">' + label + '</label><input type="range" id="' + id + '_r" min="' + Math.min(min, val) + '" max="' + Math.max(max, val) + '" step="' + step + '" value="' + val + '" aria-label="' + label + '"><span class="pn"><input type="number" id="' + id + '_n" inputmode="decimal" step="any" min="0" value="' + val + '" class="yellow"><span>F/kg</span></span></div>';
+}
+function stepsAround(price, min, max, pas, n = 9) {
+  pas = N(pas) || 1; let st = pas; while ((N(max) - N(min)) / st > 30) st += pas;
+  const out = []; for (let i = -Math.floor(n / 2); out.length < n; i++) { const v = Math.round((price + i * st) * 100) / 100; if (v > 0) out.push(v); if (i > n * 3) break; }
+  return out;
+}
+function sensitivity(k, price) {
+  const list = stepsAround(price, k.p.venteMin, k.p.venteMax, k.p.ventePas);
+  const vals = list.map(v => ({v, b: k.scen(v).benef}));
+  const max = Math.max(1, ...vals.map(x => Math.abs(x.b)));
+  const hasNeg = vals.some(x => x.b < 0); const zero = hasNeg ? 50 : 0; const span = hasNeg ? 50 : 100;
+  return '<div><div class="eyebrow" style="margin-bottom:6px">Bénéfice net selon le prix de vente</div><div class="sens">' + vals.map(x => {
+    const w = Math.abs(x.b) / max * span; const left = x.b >= 0 ? zero : zero - w;
+    return '<button class="sens-row' + (x.v === price ? " on" : "") + '" data-act="price" data-v="' + x.v + '"><span class="num">' + fkg(x.v) + '</span><span class="sens-bar"><span class="axis" style="left:' + zero + '%"></span><span class="b" style="left:' + left + "%;width:" + w + "%;background:" + (x.b >= 0 ? "var(--accent)" : "var(--bad)") + '"></span></span><span class="num ' + (x.b < 0 ? "neg" : "") + '">' + cfa(x.b) + "</span></button>";
+  }).join("") + "</div></div>";
+}
+function flowChart() {
+  const ev = live().filter(o => o.date && ["tranche", "livraison", "vente"].includes(o.type)).sort((a, b) => a.date.localeCompare(b.date));
+  if (ev.length < 2) return '<p class="note">Le graphique apparaît après quelques saisies datées.</p>';
+  const days = [...new Set(ev.map(o => o.date))].sort();
+  const cum = {tranche: 0, livraison: 0, vente: 0}; const series = {tranche: [], livraison: [], vente: []};
+  for (const d of days) { ev.filter(o => o.date === d).forEach(o => cum[o.type] += opKg(o)); for (const t in series) series[t].push([d, cum[t]]); }
+  const W = 720, H = 240, L = 58, R = 16, T = 12, B = 30;
+  const t0 = new Date(days[0]).getTime(), t1 = Math.max(t0 + 864e5, new Date(days[days.length - 1]).getTime());
+  const ymax = Math.max(...Object.values(cum)) * 1.08 || 1;
+  const step = Math.pow(10, Math.floor(Math.log10(ymax / 4))); const nice = [1, 2, 5, 10].map(m => m * step).find(s => ymax / s <= 5) || step * 10;
+  const x = d => L + (new Date(d).getTime() - t0) / (t1 - t0) * (W - L - R); const y = v => H - B - v / ymax * (H - T - B);
+  let g = "";
+  for (let v = 0; v <= ymax; v += nice) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--line)"/><text x="' + (L - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono, monospace">' + (v >= 1000 ? nf0.format(v / 1000) + " t" : nf0.format(v)) + "</text>";
+  const months = []; const dd = new Date(days[0]); dd.setDate(1); dd.setMonth(dd.getMonth() + 1);
+  while (dd.getTime() <= t1) { months.push(dd.getFullYear() + "-" + pad(dd.getMonth() + 1) + "-01"); dd.setMonth(dd.getMonth() + 1); }
+  const MN = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+  months.forEach(m => g += '<line x1="' + x(m) + '" x2="' + x(m) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--line)" stroke-dasharray="2 3"/><text x="' + x(m) + '" y="' + (H - 10) + '" text-anchor="middle" font-size="11" fill="var(--muted)">' + MN[+m.slice(5, 7) - 1] + "</text>");
+  const col = {tranche: "var(--accent)", livraison: "var(--ochre)", vente: "var(--muted)"};
+  for (const t in series) {
+    if (!cum[t]) continue; let prev = 0; let d = "M" + x(days[0]) + " " + y(0);
+    series[t].forEach(([dt, v]) => { d += " L" + x(dt) + " " + y(prev) + " L" + x(dt) + " " + y(v); prev = v; });
+    const last = series[t][series[t].length - 1];
+    g += '<path d="' + d + '" fill="none" stroke="' + col[t] + '" stroke-width="2.2"/><circle cx="' + x(last[0]) + '" cy="' + y(last[1]) + '" r="3.5" fill="' + col[t] + '"/>';
+  }
+  return '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Cumul des kilos achetés, livrés et vendus">' + g + "</svg>";
+}
+const alertRow = a => '<div class="alert ' + (a.sev === "bad" ? "bad" : "") + '"><span class="sev"></span><span><b>' + esc(a.lab) + "</b> · " + esc(a.msg) + "</span>" + (a.op ? '<button class="btn ghost" data-act="edit" data-v="' + esc(a.op) + '">Ouvrir</button>' : a.col ? '<button class="btn ghost" data-act="col" data-v="' + esc(a.col) + '">Fiche</button>' : "<span></span>") + "</div>";
+
+/* ============ listes d'opérations ============ */
+function opRow(o) {
+  const np = (o.pieces || []).length; const needs = ["tranche", "depense", "vente", "commission"].includes(o.type);
+  let main = "", sub = "";
+  if (o.type === "tranche") { main = cfa(o.montant); sub = fkg(o.prixKg) + " → " + kgs(opKg(o)); }
+  else if (o.type === "livraison") { main = kgs(o.kg); sub = N(o.sacs) ? nf0.format(o.sacs) + " sacs" : "sacs ?"; }
+  else if (o.type === "vente") { main = cfa(opAmount(o)); sub = kgs(o.kg) + " à " + fkg(o.prixKg); }
+  else main = cfa(o.montant);
+  const etat = o.type === "tranche" ? '<span class="chip ' + (o.etat === "Validé" ? "ok" : o.etat === "En cours" ? "warn" : "") + '">' + esc(o.etat || "") + "</span>" : "";
+  const txt = [o.collectorId && TYPES[o.type].coll ? colName(o.collectorId) : "", o.raison, o.categorie && o.type === "depense" ? o.categorie : "", o.acheteur, o.note].filter(Boolean).map(esc).join(" · ");
+  return '<div class="op' + (o.deleted ? " deleted" : "") + '" data-act="edit" data-v="' + esc(o.id) + '" role="button" tabindex="0"><span class="d">' + dfr(o.date) + '</span><div class="m"><div class="t"><span class="chip t-' + o.type + '">' + TYPES[o.type].short + '</span><span class="ref">' + esc(o.ref || "") + "</span>" + etat + (o.deleted ? '<span class="chip bad">supprimée</span>' : "") + '</div><div class="x">' + (txt || "&nbsp;") + "</div></div>" +
+    '<div class="v"><span>' + main + "</span>" + (sub ? "<small>" + sub + "</small>" : "") + '<span class="clip' + (needs && !np ? " none" : "") + '">' + I.clip + (np ? np + " pièce" + (np > 1 ? "s" : "") : needs ? "sans pièce" : "") + "</span></div></div>";
+}
+function sortOps(list) { return list.slice().sort((a, b) => (b.date || "9999").localeCompare(a.date || "9999") || (b.createdAt || "").localeCompare(a.createdAt || "")); }
+function filterOps() {
+  const f = S.f; const q = f.q.trim().toLowerCase();
+  return sortOps(S.ops.filter(o => (f.del || !o.deleted) && (!f.type || o.type === f.type) && (!f.col || o.collectorId === f.col) &&
+    (f.nopiece ? (["tranche", "depense", "vente", "commission"].includes(o.type) && !(o.pieces || []).length) : true) &&
+    (!q || [o.ref, o.raison, o.note, o.acheteur, o.categorie, colName(o.collectorId), dfr(o.date), String(o.montant || ""), (o.pieces || []).map(p => p.name).join(" ")].join(" ").toLowerCase().includes(q))));
+}
+function viewOps() {
+  const list = filterOps(); const f = S.f;
+  const tot = list.filter(o => !o.deleted).reduce((a, o) => a + opAmount(o), 0);
+  let h = head("Opérations", "Toutes les saisies de la campagne, de la plus récente à la plus ancienne.", dlBtn("xlsx", "Exporter"));
+  h += '<div class="section"><div class="filters"><input id="q" type="search" placeholder="Rechercher : référence, motif, montant, nom de pièce…" value="' + esc(f.q) + '">' +
+    '<select id="fType"><option value="">Tous les types</option>' + Object.entries(TYPES).map(([k, t]) => '<option value="' + k + '"' + (f.type === k ? " selected" : "") + ">" + t.label + "</option>").join("") + "</select>" +
+    '<select id="fCol"><option value="">Tous les collecteurs</option>' + S.cols.map(c => '<option value="' + esc(c.id) + '"' + (f.col === c.id ? " selected" : "") + ">" + esc(c.name) + "</option>").join("") + "</select>" +
+    '<label class="row note"><input type="checkbox" id="fNoPiece"' + (f.nopiece ? " checked" : "") + "> Sans pièce</label>" +
+    '<label class="row note"><input type="checkbox" id="fDel"' + (f.del ? " checked" : "") + "> Afficher les supprimées</label></div>" +
+    '<div class="note">' + list.length + " opération(s) · montant total " + cfa(tot) + '</div><div class="ops">' + (list.map(opRow).join("") || '<div class="empty">Aucune opération ne correspond aux filtres.</div>') + "</div></div>";
+  return h;
+}
+function viewDepenses() {
+  const k = compute(); const list = sortOps(live().filter(o => o.type === "depense"));
+  const cats = Object.entries(k.depCat).sort((a, b) => b[1] - a[1]); const max = Math.max(1, ...cats.map(c => c[1]));
+  let h = head("Dépenses hors achat", "Matériel, transport, loyer du magasin, frais de retrait.", (S.canWrite ? '<button class="btn primary" data-act="add" data-v="depense">Ajouter une dépense</button>' : ""));
+  h += '<div class="grid2"><div class="section"><div class="kpis">' + kpi("Total dépenses", cfa(k.dep), list.length + " lignes") + kpi("Frais divers collecteurs", cfa(k.t.frais)) + "</div>" +
+    '<div class="sens">' + cats.map(([c, v]) => '<div class="sens-row" style="cursor:default"><span>' + esc(c) + '</span><span class="sens-bar"><span class="b" style="left:0;width:' + (v / max * 100) + '%;background:var(--ochre)"></span></span><span class="num">' + cfa(v) + "</span></div>").join("") + "</div></div>" +
+    '<div class="section"><h2>Loyer du magasin</h2><p class="note">Prévu : ' + cfa(k.p.loyerMensuel) + " par mois sur " + nf0.format(k.p.moisStockage) + " mois, soit " + cfa(N(k.p.loyerMensuel) * N(k.p.moisStockage)) + ". Déjà payé : " + cfa(k.depCat["Loyer"] || 0) + ".</p></div></div>";
+  h += '<div class="section"><div class="ops">' + (list.map(opRow).join("") || '<div class="empty">Aucune dépense saisie.</div>') + "</div></div>";
+  return h;
+}
+function viewVentes() {
+  const k = compute(); const list = sortOps(live().filter(o => o.type === "vente"));
+  let h = head("Ventes", "Chaque vente diminue le stock vendable et alimente le bénéfice réel.", (S.canWrite ? '<button class="btn primary" data-act="add" data-v="vente">Saisir une vente</button>' : ""));
+  h += '<div class="section"><div class="kpis">' + kpi("Stock en magasin", kgs(k.enStock), "livré" + (k.vKg ? " moins vendu" : "")) + kpi("Stock vendable", kgs(k.vendable), "après " + pct(k.p.tauxPerte) + " de perte") + kpi("Vendu", kgs(k.vKg), k.vKg ? "prix moyen " + fkg(k.vPm) : "aucune vente") +
+    kpi("Encaissé", cfa(k.vMt)) + (k.vKg ? kpi("Bénéfice réel à ce jour", cfa(k.benefReel), "rendement " + pct(k.rendReel), k.benefReel >= 0 ? "good" : "bad") : "") + "</div></div>";
+  h += '<div class="section"><div class="ops">' + (list.map(opRow).join("") || '<div class="empty">Aucune vente saisie.</div>') + "</div></div>";
+  return h;
+}
+
+/* ============ collecteurs ============ */
+function viewCollectors() {
+  const k = compute();
+  let h = head("Collecteurs", "Fonds remis, kilos achetés, livrés et commissions de chaque collecteur.", (S.canWrite ? '<button class="btn" data-act="colform">Ajouter un collecteur</button>' : ""));
+  h += '<div class="cards">' + k.rows.map(r => {
+    const liv = r.kg ? Math.min(100, r.liv / r.kg * 100) : 0; const col = S.cols.find(c => c.id === r.id);
+    return '<button class="card" data-act="col" data-v="' + esc(r.id) + '"><div class="card-top"><div><h2>' + esc(r.name) + '</h2><span class="note">' + esc([col?.zone, col?.tel].filter(Boolean).join(" · ") || r.nT + " tranches") + "</span></div>" +
+      (r.nl < -0.5 ? '<span class="chip bad">livré > acheté</span>' : r.nl > 0.5 ? '<span class="chip warn">' + kgs(r.nl) + " à livrer</span>" : '<span class="chip ok">tout livré</span>') + "</div>" +
+      '<div class="meter" title="Part livrée"><i style="width:' + liv + '%"></i></div>' +
+      "<dl><dt>Injecté</dt><dd>" + cfa(r.inj) + "</dd><dt>Kg achetés</dt><dd>" + kgs(r.kg) + "</dd><dt>Prix moyen</dt><dd>" + fkg(r.pm) + "</dd><dt>Livrés</dt><dd>" + kgs(r.liv) + "</dd><dt>Reste à payer (comm.)</dt><dd>" + cfa(r.reste) + "</dd></dl></button>";
+  }).join("") + "</div>";
+  if (!k.rows.length) h += '<div class="section empty">Ajoutez un premier collecteur pour commencer à saisir ses tranches d\'achat.</div>';
+  return h;
+}
+function viewCollector(id) {
+  const k = compute(); const r = k.rows.find(x => x.id === id); const col = S.cols.find(c => c.id === id);
+  if (!r) { S.colView = null; return viewCollectors(); }
+  const ops = sortOps(live().filter(o => o.collectorId === id));
+  const block = (type, title) => {
+    const l = ops.filter(o => o.type === type);
+    return '<div class="section"><div class="section-head"><h2>' + title + ' <span class="muted">(' + l.length + ")</span></h2>" + (S.canWrite ? '<button class="btn" data-act="add" data-v="' + type + '" data-col="' + esc(id) + '">Ajouter</button>' : "") + '</div><div class="ops">' + (l.map(opRow).join("") || '<div class="empty">Rien pour le moment.</div>') + "</div></div>";
+  };
+  let h = '<button class="back" data-act="colback">← Tous les collecteurs</button>' +
+    head(esc(r.name), esc([col?.tel, col?.zone].filter(Boolean).join(" · ")), dlBtn("xlsxcol", "Exporter la fiche", id) + (S.canWrite && col ? '<button class="btn" data-act="colform" data-v="' + esc(id) + '">Modifier</button>' : ""));
+  h += '<div class="kpis">' + kpi("Fonds injecté", cfa(r.inj)) + kpi("Kg achetés", kgs(r.kg), "prix moyen " + fkg(r.pm)) + kpi("Kg livrés", kgs(r.liv), nf0.format(r.sacs) + " sacs") +
+    kpi("Non livrés", kgs(r.nl), cfa(r.nlCfa), r.nl < -0.5 ? "bad" : r.nl > 0.5 ? "warn" : "") + kpi("Commission due", cfa(r.due), "versée " + cfa(r.paid)) + kpi("Reste à payer", cfa(r.reste), "", r.reste < -0.5 ? "bad" : "hl") + kpi("Frais divers", cfa(r.frais)) + "</div>";
+  h += block("tranche", "Tranches d'achat") + '<div class="grid2">' + block("livraison", "Livraisons pesées") + block("commission", "Commissions versées") + "</div>" + block("frais", "Frais divers");
+  return h;
+}
+
+/* ============ pièces ============ */
+function viewPieces() {
+  const withP = sortOps(live().filter(o => (o.pieces || []).length));
+  const total = withP.reduce((a, o) => a + o.pieces.length, 0);
+  const groups = {};
+  withP.forEach(o => { const g = TYPES[o.type].coll ? "Collecteur · " + colName(o.collectorId) : o.type === "vente" ? "Ventes" : "Dépenses"; (groups[g] = groups[g] || []).push(o); });
+  let h = head("Pièces justificatives", total + " fichier(s) rattachés à " + withP.length + " opération(s). Chaque fichier est renommé selon la règle CODE_COLLECTEUR_RÉFÉRENCE_DATE_N.", dlBtn("zip", "Télécharger le dossier classé (ZIP)"));
+  if (!S.assets && S.canWrite) h += '<div class="section note">L\'ajout de pièces n\'est pas disponible dans cette vue. Ouvrez le registre depuis Claude en étant connecté avec un accès en modification.</div>';
+  if (!total) h += '<div class="section empty"><p>Aucune pièce pour le moment. Ouvrez une opération et ajoutez une photo de reçu, de bon de pesée ou de preuve de transfert.</p></div>';
+  for (const [g, list] of Object.entries(groups).sort()) {
+    h += '<div class="section"><h2>' + esc(g) + "</h2>";
+    for (const o of list) {
+      h += '<div class="group-title"><span class="chip t-' + o.type + '">' + TYPES[o.type].short + '</span><span class="ref">' + esc(o.ref || "") + " · " + dfr(o.date) + " · " + esc(opSummary(o)) + '</span></div><div class="gallery">' +
+        o.pieces.map((p, i) => '<button class="thumb" data-act="piece" data-v="' + esc(o.id) + '" data-i="' + i + '"><span class="img">' + (/^image\//.test(p.ctype) ? '<img loading="lazy" src="' + pieceUrl(p) + '" alt="">' : "<span>PDF</span>") + '</span><span class="cap">' + esc(p.name) + "<small>" + dtfr(p.at) + " · " + esc(who(p.by)) + "</small></span></button>").join("") + "</div>";
+    }
+    h += "</div>";
+  }
+  return h;
+}
+
+/* ============ contrôles ============ */
+function viewControls() {
+  const c = controls();
+  let h = head("Contrôles", "Vérifications automatiques sur les dates, les prix, les pesées et les commissions.");
+  h += '<div class="section">' + (c.length ? '<div class="alerts">' + c.map(alertRow).join("") + "</div>" : '<div class="empty">Aucune anomalie détectée.</div>') + "</div>";
+  return h;
+}
+
+/* ============ journal ============ */
+const ACT_CLS = {"création": "ok", "modification": "warn", "suppression": "bad", "restauration": "ok"};
+function viewJournal() {
+  const acts = [...new Set(S.jr.map(e => e.action))];
+  const list = S.jr.filter(e => !S.jf || e.action === S.jf || (S.jf.startsWith("op:") && e.opId === S.jf.slice(3)));
+  let h = head("Journal des modifications", "Chaque création, modification, suppression et ajout de pièce, avec la date, l'auteur et les anciennes valeurs.", dlBtn("journalcsv", "Exporter le journal (CSV)"));
+  h += '<div class="section"><div class="filters"><select id="jf"><option value="">Toutes les actions</option>' + acts.map(a => '<option value="' + esc(a) + '"' + (S.jf === a ? " selected" : "") + ">" + esc(a) + "</option>").join("") +
+    (S.jf.startsWith("op:") ? '<option value="' + esc(S.jf) + '" selected>Historique d\'une opération</option>' : "") + "</select></div>";
+  h += '<div class="timeline">' + (list.map(e => {
+    const op = e.opId ? S.ops.find(o => o.id === e.opId) : null;
+    return '<div class="ev"><span class="when">' + dtfr(e.at) + '</span><div class="what"><div class="row"><span class="chip ' + (ACT_CLS[e.action] || "") + '">' + esc(e.action) + "</span>" + (e.ref ? '<span class="ref">' + esc(e.ref) + "</span>" : "") + "<span>" + esc(e.summary || "") + "</span></div>" +
+      (e.changes && e.changes.length ? '<div class="diff">' + e.changes.map(c => "<span>" + esc(c.field) + " : <del>" + esc(c.from) + "</del> → <ins>" + esc(c.to) + "</ins></span>").join("") + "</div>" : "") +
+      '<div class="who">par ' + esc(who(e.by)) + (op ? ' · <a href="#" data-act="edit" data-v="' + esc(op.id) + '">ouvrir l\'opération</a>' : "") + (op && op.deleted && S.canWrite ? ' · <a href="#" data-act="restore" data-v="' + esc(op.id) + '">restaurer</a>' : "") + "</div></div></div>";
+  }).join("") || '<div class="empty">Aucune entrée.</div>') + "</div>" + (S.jr.length >= 600 ? '<p class="note">Les 600 entrées les plus récentes sont affichées. L\'export contient tout le journal.</p>' : "") + "</div>";
+  return h;
+}
+
+/* ============ paramètres ============ */
+function viewSettings() {
+  const c = camp(); const p = P(); const dis = S.canWrite && isAdmin() ? "" : " disabled";
+  const f = (id, label, val, type = "number", hint = "", step = "any") => '<div class="field"><label for="' + id + '">' + label + '</label><input id="' + id + '" type="' + type + '" step="' + step + '" value="' + esc(val) + '" class="yellow"' + dis + ">" + (hint ? '<span class="hint">' + hint + "</span>" : "") + "</div>";
+  let h = head("Paramètres", "Les cases jaunes se modifient. Tous les calculs se mettent à jour.");
+  h += '<form class="section" id="f-params"><h2>Campagne</h2><div class="form-grid">' +
+    f("p_name", "Nom de la campagne", c.name, "text") + f("p_code", "Code (préfixe des fichiers)", c.code || "", "text", "Exemple : KAR26") +
+    f("p_produit", "Produit", c.produit || "", "text") + f("p_annee", "Année", c.annee || "", "number", "", "1") +
+    f("p_magasin", "Magasin", p.magasin, "text") + f("p_debut", "Début de campagne", p.debut, "date") + "</div>" +
+    "<h2>Hypothèses</h2><div class=\"form-grid\">" +
+    f("p_prix", "Prix de vente hypothèse (F/kg)", p.prixVenteHyp, "number", "Scénario central du tableau de bord.") + f("p_perte", "Taux de perte stockage (%)", +(N(p.tauxPerte) * 100).toFixed(2), "number", "5 % standard, 8 % si doute sur l'humidité.") +
+    f("p_comm", "Commission standard (F/kg)", p.commStandard, "number", "Livraison au magasin incluse.") + f("p_plafond", "Prix d'achat plafond (F/kg)", p.prixPlafond, "number", "Au-delà, une alerte apparaît.") +
+    f("p_loyer", "Loyer magasin mensuel (CFA)", p.loyerMensuel) + f("p_mois", "Mois de stockage", p.moisStockage) +
+    f("p_vmin", "Prix de vente minimum (F/kg)", p.venteMin) + f("p_vmax", "Prix de vente maximum (F/kg)", p.venteMax) + f("p_vpas", "Pas du curseur de vente (F/kg)", p.ventePas, "number", "Exemple : 5 pour des variations fines.") +
+    f("p_amin", "Prix d'achat minimum (F/kg)", p.achatMin) + f("p_amax", "Prix d'achat maximum (F/kg)", p.achatMax) + f("p_apas", "Pas du curseur d'achat (F/kg)", p.achatPas) + f("p_taux", "Taux de commission proposés (F/kg)", (p.tauxComm || []).join(" "), "text", "Séparés par des espaces.") +
+    "</div>" + (S.canWrite && isAdmin() ? '<div class="row"><button class="btn primary" type="submit">Enregistrer les paramètres</button></div>' : (S.canWrite ? '<p class="note">Seul l\'administrateur modifie les paramètres.</p>' : "")) + "</form>";
+  h += '<div class="section"><div class="section-head"><h2>Collecteurs</h2>' + (S.canWrite ? '<button class="btn" data-act="colform">Ajouter</button>' : "") + '</div><div class="tbl-wrap"><table><thead><tr><th>Nom</th><th>Téléphone</th><th>Zone</th><th>Statut</th><th></th></tr></thead><tbody>' +
+    S.cols.map(x => "<tr><td><b>" + esc(x.name) + "</b></td><td>" + esc(x.tel || "") + "</td><td>" + esc(x.zone || "") + "</td><td>" + (x.archived ? '<span class="chip">archivé</span>' : '<span class="chip ok">actif</span>') + '</td><td class="r">' + (S.canWrite ? '<button class="btn ghost" data-act="colform" data-v="' + esc(x.id) + '">Modifier</button>' : "") + "</td></tr>").join("") + "</tbody></table></div></div>";
+  h += '<div class="section"><h2>Campagnes</h2><p class="note">Une campagne regroupe un produit et une saison (karité 2026, anacarde 2027…). Chaque campagne a ses collecteurs, ses opérations, ses pièces et son journal.</p><div class="row">' +
+    (S.canWrite && isAdmin() ? '<button class="btn primary" data-act="newcamp">Nouvelle campagne</button><button class="btn" data-act="archive">' + (c.archived ? "Réactiver cette campagne" : "Archiver cette campagne") + "</button>" : "") + "</div></div>";
+  if (window.__DESKTOP__) return h + desktopSection();
+  h += '<div class="section"><h2>Accès et partage</h2><p class="note">Partagez ce registre depuis le menu Partager de Claude. Niveau <b>Contributeur</b> : la personne saisit des opérations et des pièces. Niveau <b>Lecteur</b> : consultation seule. Chaque saisie est signée dans le journal avec le nom de son auteur.</p></div>';
+  return h;
+}
+function firstCampaign() {
+  if (!S.canWrite || !isAdmin()) return '<div class="section empty"><h2>Aucune campagne</h2><p>Le propriétaire du registre n\'a pas encore créé de campagne.</p></div>';
+  return '<div class="section empty"><h2>Créez votre première campagne</h2><p>Une campagne regroupe un produit et une saison : collecteurs, tranches d\'achat, livraisons, dépenses et ventes.</p><button class="btn primary" data-act="newcamp">Nouvelle campagne</button></div>';
+}
+
+/* ============ formulaires ============ */
+let M = null; // état du formulaire ouvert
+function modal(html) { $("#modal").innerHTML = '<div class="overlay" data-act="mclose-bg"><div class="modal" role="dialog" aria-modal="true">' + html + "</div></div>"; }
+function closeModal() { M = null; $("#modal").innerHTML = ""; }
+function pickType() {
+  modal('<div class="modal-head"><h2>Nouvelle saisie</h2><button class="btn ghost" data-act="mclose">Fermer</button></div><div class="modal-body"><div class="typepick">' +
+    Object.entries(TYPES).map(([k, t]) => '<button data-act="add" data-v="' + k + '"><b>' + t.label + "</b><small>" + t.help + "</small></button>").join("") + "</div></div>");
+}
+function openOp(type, existing, colId) {
+  const p = P();
+  const lastT = colId ? sortOps(live().filter(o => o.type === "tranche" && o.collectorId === colId))[0] : null;
+  const o = existing ? JSON.parse(JSON.stringify(existing)) : {id: rid("o"), type, date: todayISO(), collectorId: TYPES[type].coll ? (colId || (S.cols.find(c => !c.archived)?.id || "")) : "", montant: "", prixKg: type === "vente" ? p.prixVenteHyp : (lastT?.prixKg || ""), tauxComm: lastT?.tauxComm || p.commStandard, etat: "Validé", kg: "", sacs: "", raison: "", categorie: "Divers", acheteur: "", note: "", pieces: []};
+  type = o.type;
+  M = {o, orig: existing || null, files: [], removed: [], armed: false};
+  const ro = !S.canWrite || o.deleted || camp().archived;
+  const dis = ro ? " disabled" : "";
+  const fld = (name, label, inner, full) => '<div class="field' + (full ? " full" : "") + '"><label for="m_' + name + '">' + label + "</label>" + inner + "</div>";
+  const inp = (name, t = "number", extra = "") => '<input id="m_' + name + '" name="' + name + '" type="' + t + '"' + (t === "number" ? ' inputmode="decimal" step="any" min="0"' : "") + ' value="' + esc(o[name] ?? "") + '"' + dis + extra + ">";
+  const sel = (name, opts) => '<select id="m_' + name + '" name="' + name + '"' + dis + ">" + opts.map(([v, l]) => '<option value="' + esc(v) + '"' + (String(o[name]) === String(v) ? " selected" : "") + ">" + esc(l) + "</option>").join("") + "</select>";
+  let g = fld("date", "Date", inp("date", "date"));
+  if (TYPES[type].coll) {
+    const cl = S.cols.filter(c => !c.archived || c.id === o.collectorId).map(c => [c.id, c.name]);
+    g += fld("collectorId", "Collecteur", sel("collectorId", cl.length ? cl : [["", "Ajoutez d'abord un collecteur"]]));
+  }
+  if (type === "tranche") {
+    const taux = [...new Set([...(p.tauxComm || []), N(o.tauxComm)])].filter(x => x || x === 0).map(v => [v, fkg(v)]);
+    g += fld("montant", "Montant remis (CFA)", inp("montant", "number", " required")) + fld("prixKg", "Prix d'achat (F/kg)", inp("prixKg", "number", " required")) +
+      fld("tauxComm", "Commission (F/kg)", sel("tauxComm", taux)) + fld("etat", "État", sel("etat", ETATS.map(e => [e, e])));
+  } else if (type === "livraison") {
+    g += fld("kg", "Poids pesé (kg)", inp("kg", "number", " required")) + fld("sacs", "Nombre de sacs", inp("sacs"));
+  } else if (type === "commission") {
+    g += fld("montant", "Montant versé (CFA)", inp("montant", "number", " required"));
+  } else if (type === "frais") {
+    g += fld("montant", "Montant (CFA)", inp("montant", "number", " required")) + fld("raison", "Motif", inp("raison", "text", ' placeholder="Déplacement, pneu, réparation…" required'));
+  } else if (type === "depense") {
+    g += fld("montant", "Montant (CFA)", inp("montant", "number", " required")) + fld("categorie", "Catégorie", sel("categorie", [...new Set([...CATS, o.categorie || "Divers"])].map(c => [c, c]))) + fld("raison", "Motif", inp("raison", "text", " required"), true);
+  } else if (type === "vente") {
+    g += fld("kg", "Quantité vendue (kg)", inp("kg", "number", " required")) + fld("prixKg", "Prix de vente (F/kg)", inp("prixKg", "number", " required")) + fld("acheteur", "Acheteur", inp("acheteur", "text"), true);
+  }
+  g += fld("note", "Note", '<textarea id="m_note" name="note" rows="2"' + dis + ">" + esc(o.note || "") + "</textarea>", true);
+  const title = (existing ? (o.ref ? o.ref + " · " : "") : "Nouvelle saisie · ") + TYPES[type].label;
+  const meta = existing ? '<p class="note">Créée le ' + dtfr(o.createdAt) + " par " + esc(who(o.createdBy)) + (o.updatedAt ? " · modifiée le " + dtfr(o.updatedAt) + " par " + esc(who(o.updatedBy)) : "") + (o.deleted ? " · <b>supprimée le " + dtfr(o.deletedAt) + " par " + esc(who(o.deletedBy)) + "</b>" : "") + "</p>" : "";
+  modal('<form id="f-op" novalidate><div class="modal-head"><h2>' + esc(title) + '</h2><button type="button" class="btn ghost" data-act="mclose">Fermer</button></div><div class="modal-body">' + meta +
+    '<div class="form-grid">' + g + '</div><div id="m_prev"></div><div class="field"><label>Pièces justificatives</label><div class="plist" id="m_pieces"></div>' +
+    (!ro && S.assets ? '<label class="drop" for="m_file">Ajouter une photo ou un PDF (reçu, bon de pesée, preuve de transfert)<input id="m_file" type="file" accept="image/*,application/pdf" multiple hidden></label>' : (!ro ? '<span class="hint">Ajout de pièces indisponible dans cette vue.</span>' : "")) +
+    '</div><p class="note" id="m_err" role="alert"></p></div><div class="modal-foot"><div class="row">' +
+    (existing && !ro ? '<button type="button" class="btn danger" data-act="opdel">Supprimer</button>' : "") +
+    (existing && o.deleted && S.canWrite ? '<button type="button" class="btn" data-act="restore" data-v="' + esc(o.id) + '">Restaurer</button>' : "") +
+    (existing ? '<button type="button" class="btn ghost" data-act="ophist" data-v="' + esc(o.id) + '">Historique</button>' : "") +
+    '</div><div class="row"><button type="button" class="btn" data-act="mclose">Annuler</button>' + (!ro ? '<button type="submit" class="btn primary" id="m_save">' + (existing ? "Enregistrer" : "Ajouter") + "</button>" : "") + "</div></div></form>");
+  renderPieces(); updatePreview();
+}
+function readForm() {
+  const o = M.o; const fm = $("#f-op");
+  for (const f of FIELDS[o.type]) { const el = fm.elements[f]; if (!el) continue; o[f] = NUMF.has(f) ? (el.value === "" ? "" : N(el.value)) : el.value.trim(); }
+  if (o.type === "vente") o.montant = N(o.kg) * N(o.prixKg);
+  return o;
+}
+function updatePreview() {
+  if (!M) return; const o = readForm(); let h = "";
+  if (o.type === "tranche") { const k = opKg(o); h = "<span>Quantité : <b>" + kgs(k) + "</b></span><span>Commission : <b>" + cfa(k * N(o.tauxComm)) + "</b></span>" + (N(P().prixPlafond) && N(o.prixKg) > N(P().prixPlafond) ? '<span class="chip warn">au-dessus du plafond de ' + fkg(P().prixPlafond) + "</span>" : ""); }
+  else if (o.type === "vente") h = "<span>Montant : <b>" + cfa(opAmount(o)) + "</b></span><span>Stock en magasin après vente : <b>" + kgs(compute().enStock - (M.orig ? 0 : N(o.kg))) + "</b></span>";
+  $("#m_prev").innerHTML = h ? '<div class="preview">' + h + "</div>" : "";
+}
+function renderPieces() {
+  if (!M) return; const ro = !S.canWrite || M.o.deleted;
+  const ex = (M.o.pieces || []).map((p, i) => '<div class="pitem">' + (/^image\//.test(p.ctype) ? '<img src="' + pieceUrl(p) + '" alt="">' : '<span class="chip">PDF</span>') + '<span class="n">' + esc(p.name) + '</span><button type="button" class="btn ghost" data-act="mpiece" data-i="' + i + '">Voir</button>' + (ro ? "" : '<button type="button" class="btn ghost" data-act="mprm" data-i="' + i + '">Retirer</button>') + "</div>");
+  const nw = M.files.map((f, i) => '<div class="pitem"><span class="chip warn">à envoyer</span><span class="n">' + esc(f.name) + '</span><button type="button" class="btn ghost" data-act="mfrm" data-i="' + i + '">Retirer</button></div>');
+  $("#m_pieces").innerHTML = [...ex, ...nw].join("") || '<span class="hint">Aucune pièce jointe.</span>';
+}
+async function submitOp() {
+  const o = readForm(); const err = $("#m_err");
+  if (!TYPES[o.type].coll) o.collectorId = "";
+  const need = {tranche: ["montant", "prixKg"], livraison: ["kg"], commission: ["montant"], frais: ["montant", "raison"], depense: ["montant", "raison"], vente: ["kg", "prixKg"]}[o.type];
+  const miss = need.filter(f => !o[f] && o[f] !== 0);
+  if (TYPES[o.type].coll && !o.collectorId) miss.push("collectorId");
+  if (miss.length) { err.textContent = "À remplir : " + miss.map(f => FL[f]).join(", ") + "."; return; }
+  if (!o.date) { err.textContent = "Indiquez la date de l'opération."; return; }
+  const btn = $("#m_save"); btn.disabled = true; const isNew = !M.orig;
+  try {
+    if (isNew) { o.ref = nextRef(o.type); o.createdAt = nowISO(); o.createdBy = S.myId || ""; }
+    else { o.updatedAt = nowISO(); o.updatedBy = S.myId || ""; }
+    if (M.files.length) {
+      const added = await uploadPieces(o, M.files, (i, n) => btn.textContent = "Envoi des pièces " + i + "/" + n + "…");
+      o.pieces = [...(o.pieces || []), ...added];
+    }
+    btn.textContent = "Enregistrement…";
+    const clean = {}; for (const [k, v] of Object.entries(o)) if (v !== undefined) clean[k] = v;
+    const ok = await saveOp(M.orig, clean, isNew ? "création" : "modification");
+    if (ok) { closeModal(); toast(isNew ? clean.ref + " ajoutée" : clean.ref + " enregistrée"); }
+    else { btn.disabled = false; btn.textContent = isNew ? "Ajouter" : "Enregistrer"; }
+  } catch (e) {
+    const c = e?.code; btn.disabled = false; btn.textContent = isNew ? "Ajouter" : "Enregistrer";
+    err.textContent = c === "too_large" ? "Un fichier dépasse 20 Mo." : c === "unsupported_type" ? "Format non accepté : utilisez une photo (JPG, PNG) ou un PDF." : c === "quota_or_state" ? "L'espace de stockage des pièces est plein." : c === "rate_limited" ? "Trop d'envois rapprochés, réessayez dans une minute." : "Envoi impossible (" + (c || "erreur") + ").";
+  }
+}
+async function deleteOp() {
+  const b = document.querySelector('[data-act="opdel"]');
+  if (!M.armed) { M.armed = true; b.classList.add("armed"); b.textContent = "Confirmer la suppression"; return; }
+  const o = {...M.orig, deleted: true, deletedAt: nowISO(), deletedBy: S.myId || ""};
+  if (await saveOp(M.orig, o, "suppression")) { closeModal(); toast(o.ref + " supprimée. Elle reste visible dans le journal et peut être restaurée."); }
+}
+async function restoreOp(id) {
+  const orig = S.ops.find(o => o.id === id); if (!orig) return;
+  const o = {...orig, deleted: false, restoredAt: nowISO(), restoredBy: S.myId || ""};
+  if (await saveOp(orig, o, "restauration")) { closeModal(); toast(o.ref + " restaurée"); }
+}
+
+/* collecteur */
+function openCol(id) {
+  const c = id ? S.cols.find(x => x.id === id) : {name: "", tel: "", zone: ""};
+  modal('<form id="f-col"><div class="modal-head"><h2>' + (id ? "Modifier le collecteur" : "Nouveau collecteur") + '</h2><button type="button" class="btn ghost" data-act="mclose">Fermer</button></div><div class="modal-body"><div class="form-grid">' +
+    '<div class="field full"><label for="c_name">Nom</label><input id="c_name" required value="' + esc(c.name) + '"></div>' +
+    '<div class="field"><label for="c_tel">Téléphone</label><input id="c_tel" inputmode="tel" value="' + esc(c.tel || "") + '"></div>' +
+    '<div class="field"><label for="c_zone">Zone de collecte</label><input id="c_zone" value="' + esc(c.zone || "") + '"></div>' +
+    (id ? '<label class="row note field full"><input type="checkbox" id="c_arch"' + (c.archived ? " checked" : "") + "> Archivé (n'apparaît plus dans les nouvelles saisies)</label>" : "") +
+    '</div><p class="note" id="c_err" role="alert"></p></div><div class="modal-foot"><span></span><div class="row"><button type="button" class="btn" data-act="mclose">Annuler</button><button class="btn primary" type="submit">Enregistrer</button></div></div></form>');
+  M = {colId: id || null};
+}
+async function submitCol() {
+  const name = $("#c_name").value.trim(); if (!name) { $("#c_err").textContent = "Indiquez le nom du collecteur."; return; }
+  const id = M.colId || slug(name).toLowerCase() + "-" + Math.random().toString(36).slice(2, 6);
+  const before = S.cols.find(c => c.id === id);
+  const data = {name, tel: $("#c_tel").value.trim(), zone: $("#c_zone").value.trim(), archived: $("#c_arch") ? $("#c_arch").checked : false, createdAt: before?.createdAt || nowISO(), createdBy: before?.createdBy || S.myId || ""};
+  try {
+    await colsCol().doc(id).set(data);
+    const ch = before ? ["name", "tel", "zone", "archived"].filter(k => String(before[k] ?? "") !== String(data[k] ?? "")).map(k => ({field: {name: "Nom", tel: "Téléphone", zone: "Zone", archived: "Archivé"}[k], from: String(before[k] ?? "vide"), to: String(data[k] ?? "vide")})) : [];
+    await journal({action: before ? "modification" : "création", summary: "Collecteur · " + name, changes: ch});
+    closeModal(); toast("Collecteur enregistré");
+  } catch (e) { handleWriteError(e); }
+}
+/* campagne */
+function openCamp() {
+  const y = new Date().getFullYear();
+  modal('<form id="f-camp"><div class="modal-head"><h2>Nouvelle campagne</h2><button type="button" class="btn ghost" data-act="mclose">Fermer</button></div><div class="modal-body"><div class="form-grid">' +
+    '<div class="field"><label for="n_prod">Produit</label><input id="n_prod" required placeholder="Noix de karité, soja, anacarde…"></div>' +
+    '<div class="field"><label for="n_year">Année</label><input id="n_year" type="number" value="' + y + '"></div>' +
+    '<div class="field"><label for="n_code">Code (préfixe des fichiers)</label><input id="n_code" placeholder="KAR' + String(y).slice(2) + '"></div>' +
+    '<div class="field"><label for="n_mag">Magasin</label><input id="n_mag"></div><span></span>' +
+    '<div class="field"><label for="n_amin">Prix d\'achat min (F/kg)</label><input id="n_amin" type="number" inputmode="decimal" placeholder="80"></div>' +
+    '<div class="field"><label for="n_amax">Prix d\'achat max (F/kg)</label><input id="n_amax" type="number" inputmode="decimal" placeholder="300"></div>' +
+    '<div class="field"><label for="n_vmin">Prix de vente min (F/kg)</label><input id="n_vmin" type="number" inputmode="decimal" placeholder="150"></div>' +
+    '<div class="field"><label for="n_vmax">Prix de vente max (F/kg)</label><input id="n_vmax" type="number" inputmode="decimal" placeholder="400"></div>' +
+    '<p class="note field full">Les curseurs de prix avancent par pas de 5 F/kg. Le pas se règle ensuite dans Paramètres.</p>' +
+    (camp() ? '<label class="row note field full"><input type="checkbox" id="n_copy" checked> Reprendre les collecteurs et les paramètres de « ' + esc(camp().name) + " »</label>" : "") +
+    '</div><p class="note" id="n_err" role="alert"></p></div><div class="modal-foot"><span></span><div class="row"><button type="button" class="btn" data-act="mclose">Annuler</button><button class="btn primary" type="submit">Créer</button></div></div></form>');
+  M = {};
+}
+async function submitCamp() {
+  const prod = $("#n_prod").value.trim(); const year = N($("#n_year").value) || new Date().getFullYear();
+  if (!prod) { $("#n_err").textContent = "Indiquez le produit."; return; }
+  const code = ($("#n_code").value.trim() || slug(prod).slice(0, 3).toUpperCase() + String(year).slice(2)).replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  const copy = $("#n_copy")?.checked && camp();
+  const id = slug(code).toLowerCase() + "-" + Math.random().toString(36).slice(2, 6);
+  const params = copy ? {...P(), magasin: $("#n_mag").value.trim() || P().magasin, debut: ""} : {...DEFAULT_PARAMS, magasin: $("#n_mag").value.trim()};
+  const rg = {achatMin: N($("#n_amin").value), achatMax: N($("#n_amax").value), venteMin: N($("#n_vmin").value), venteMax: N($("#n_vmax").value)};
+  for (const k in rg) if (rg[k] > 0) params[k] = rg[k];
+  if (rg.venteMin > 0 || rg.venteMax > 0 || rg.achatMax > 0) { params.ventePas = 5; params.achatPas = 5; delete params.prixListe; }
+  if (rg.venteMin > 0 && rg.venteMax > 0) params.prixVenteHyp = Math.round((rg.venteMin + rg.venteMax) / 10) * 5;
+  if (rg.achatMax > 0) params.prixPlafond = rg.achatMax;
+  const oldCols = copy ? S.cols.filter(c => !c.archived) : [];
+  try {
+    await S.db.doc("campaigns/" + id).set({name: "Campagne " + prod + " " + year, produit: prod, annee: year, code, params, archived: false, createdAt: nowISO(), createdBy: S.myId || ""});
+    for (const c of oldCols) await S.db.doc("campaigns/" + id + "/collectors/" + c.id).set({name: c.name, tel: c.tel || "", zone: c.zone || "", archived: false, createdAt: nowISO(), createdBy: S.myId || ""});
+    await S.db.doc("campaigns/" + id + "/journal/" + rid("j")).set({at: nowISO(), by: S.myId || "", action: "création", summary: "Création de la campagne " + prod + " " + year + (oldCols.length ? " avec " + oldCols.length + " collecteur(s) repris" : "")});
+    closeModal(); S.tab = "dash"; selectCamp(id); toast("Campagne créée");
+  } catch (e) { handleWriteError(e); }
+}
+async function saveParams() {
+  const c = camp(); const v = id => $("#" + id).value.trim();
+  const list = s => s.split(/[\s;,]+/).map(N).filter(x => x > 0);
+  const params = {...P(), prixVenteHyp: N(v("p_prix")), tauxPerte: N(v("p_perte")) / 100, commStandard: N(v("p_comm")), prixPlafond: N(v("p_plafond")), loyerMensuel: N(v("p_loyer")), moisStockage: N(v("p_mois")), magasin: v("p_magasin"), debut: v("p_debut"), venteMin: N(v("p_vmin")), venteMax: N(v("p_vmax")), ventePas: N(v("p_vpas")) || 1, achatMin: N(v("p_amin")), achatMax: N(v("p_amax")), achatPas: N(v("p_apas")) || 1, tauxComm: list(v("p_taux"))};
+  const top = {name: v("p_name") || c.name, code: v("p_code").replace(/[^A-Za-z0-9]/g, "").toUpperCase(), produit: v("p_produit"), annee: N(v("p_annee"))};
+  const LB = {name: "Nom", code: "Code", produit: "Produit", annee: "Année", prixVenteHyp: "Prix de vente hypothèse", tauxPerte: "Taux de perte", commStandard: "Commission standard", prixPlafond: "Prix plafond", loyerMensuel: "Loyer mensuel", moisStockage: "Mois de stockage", magasin: "Magasin", debut: "Début", venteMin: "Prix de vente min", venteMax: "Prix de vente max", ventePas: "Pas vente", achatMin: "Prix d'achat min", achatMax: "Prix d'achat max", achatPas: "Pas achat", tauxComm: "Taux de commission"};
+  const old = {...c, ...P()}; const nw = {...top, ...params};
+  const ch = Object.keys(LB).filter(k => JSON.stringify(old[k] ?? "") !== JSON.stringify(nw[k] ?? "")).map(k => ({field: LB[k], from: Array.isArray(old[k]) ? old[k].join(" ") : String(old[k] ?? "vide"), to: Array.isArray(nw[k]) ? nw[k].join(" ") : String(nw[k] ?? "vide")}));
+  if (!ch.length) { toast("Aucun changement"); return; }
+  const data = {...c, ...top, params}; delete data.id;
+  try { await S.db.doc("campaigns/" + c.id).set(data); await journal({action: "paramètres", summary: "Paramètres de la campagne", changes: ch}); toast("Paramètres enregistrés"); }
+  catch (e) { handleWriteError(e); }
+}
+async function toggleArchive() {
+  const c = camp(); const data = {...c}; delete data.id; data.archived = !c.archived;
+  try { await S.db.doc("campaigns/" + c.id).set(data); await journal({action: "paramètres", summary: data.archived ? "Campagne archivée" : "Campagne réactivée"}); }
+  catch (e) { handleWriteError(e); }
+}
+
+/* ============ exports ============ */
+const stamp = () => todayISO();
+async function saveFile(filename, data) {
+  if (!S.dl) { toast("Le téléchargement n'est pas disponible dans cette vue."); return; }
+  try { const r = await S.dl.save({filename, data}); if (window.__DESKTOP__ && r?.status === "saved") toast("Enregistré dans le dossier Exports : " + filename); }
+  catch (e) { if (e?.code !== "declined") toast(e?.code === "rate_limited" ? "Un téléchargement est déjà en attente de confirmation." : "Téléchargement impossible (" + (e?.code || "erreur") + ")."); }
+}
+function needXLSX() { if (!window.XLSX) { toast("Le module d'export se charge encore, réessayez dans un instant."); return false; } return true; }
+function opsSheetRows(type, list) {
+  const pieces = o => (o.pieces || []).map(p => p.name).join(" | ");
+  const base = o => [o.ref || "", o.date ? dfr(o.date) : "sans date"];
+  const audit = o => [dtfr(o.createdAt), who(o.createdBy), o.updatedAt ? dtfr(o.updatedAt) : "", o.updatedAt ? who(o.updatedBy) : "", pieces(o)];
+  const AH = ["Créée le", "Créée par", "Modifiée le", "Modifiée par", "Pièces justificatives"];
+  const L = list.filter(o => o.type === type).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  if (type === "tranche") return [["Réf.", "Date", "Collecteur", "Montant (CFA)", "Prix (F/kg)", "Quantité (kg)", "Taux comm. (F/kg)", "Commission (CFA)", "État", "Note", ...AH], ...L.map(o => [...base(o), colName(o.collectorId), N(o.montant), N(o.prixKg), Math.round(opKg(o)), N(o.tauxComm), Math.round(opKg(o) * N(o.tauxComm)), o.etat || "", o.note || "", ...audit(o)])];
+  if (type === "livraison") return [["Réf.", "Date", "Collecteur", "Kilos", "Sacs", "Note", ...AH], ...L.map(o => [...base(o), colName(o.collectorId), N(o.kg), N(o.sacs) || "", o.note || "", ...audit(o)])];
+  if (type === "commission") return [["Réf.", "Date", "Collecteur", "Montant (CFA)", "Note", ...AH], ...L.map(o => [...base(o), colName(o.collectorId), N(o.montant), o.note || "", ...audit(o)])];
+  if (type === "frais") return [["Réf.", "Date", "Collecteur", "Montant (CFA)", "Motif", "Note", ...AH], ...L.map(o => [...base(o), colName(o.collectorId), N(o.montant), o.raison || "", o.note || "", ...audit(o)])];
+  if (type === "depense") return [["Réf.", "Date", "Catégorie", "Motif", "Montant (CFA)", "Note", ...AH], ...L.map(o => [...base(o), o.categorie || "", o.raison || "", N(o.montant), o.note || "", ...audit(o)])];
+  if (type === "vente") return [["Réf.", "Date", "Quantité (kg)", "Prix (F/kg)", "Montant (CFA)", "Acheteur", "Note", ...AH], ...L.map(o => [...base(o), N(o.kg), N(o.prixKg), opAmount(o), o.acheteur || "", o.note || "", ...audit(o)])];
+}
+function sheet(rows, widths) { const ws = XLSX.utils.aoa_to_sheet(rows); ws["!cols"] = (widths || rows[0].map((h, i) => Math.min(42, Math.max(10, ...rows.map(r => String(r[i] ?? "").length)) + 2))).map(w => ({wch: w})); return ws; }
+async function exportCampaign() {
+  if (!needXLSX()) return; const k = compute(); const c = camp(); const p = k.p; const wb = XLSX.utils.book_new();
+  const price = S.price ?? N(p.prixVenteHyp); const sc = k.scen(price);
+  XLSX.utils.book_append_sheet(wb, sheet([
+    [c.name], ["Export du " + dfr(todayISO()) + " · " + live().length + " opérations"], [],
+    ["ACHATS ET STOCK", ""], ["Stock acheté (kg)", Math.round(k.t.kg)], ["Prix moyen d'achat (F/kg)", Math.round(k.pm)], ["Total décaissé achat", k.t.inj], ["Dépenses hors achat", k.dep], ["Frais divers collecteurs", k.t.frais], ["TOTAL INJECTÉ", k.totalInjecte],
+    ["Livré au magasin (kg)", k.t.liv], ["Non livré (kg)", Math.round(k.t.nl)], ["Non livré (CFA)", Math.round(k.t.nlCfa)], [],
+    ["COMMISSIONS", ""], ["Dues", Math.round(k.t.due)], ["Versées", k.t.paid], ["En attente", Math.round(k.attente)], ["COÛT TOTAL CAMPAGNE", Math.round(k.cout)], [],
+    ["SCÉNARIO À " + price + " F/kg", ""], ["Stock en magasin (kg)", Math.round(k.enStock)], ["Stock vendable après perte (kg)", Math.round(k.vendable)], ["Recette attendue", Math.round(sc.recette)], ["Bénéfice net", Math.round(sc.benef)], ["Rendement / injecté", +(sc.rend * 100).toFixed(1) + " %"], ["Seuil de rentabilité (F/kg)", Math.round(k.seuil)], [],
+    ["VENTES RÉELLES", ""], ["Quantité vendue (kg)", k.vKg], ["Montant encaissé", k.vMt], ["Stock en magasin (kg)", Math.round(k.enStock)], ["Bénéfice réel", Math.round(k.benefReel)], ["Rendement réel", +(k.rendReel * 100).toFixed(1) + " %"],
+  ], [34, 18]), "Synthèse");
+  XLSX.utils.book_append_sheet(wb, sheet([["Collecteur", "Injecté", "Kg achetés", "Prix moyen", "Kg livrés", "Non livrés kg", "Non livrés CFA", "Comm. due", "Comm. versée", "Reste à payer", "Frais divers"],
+    ...k.rows.map(r => [r.name, r.inj, Math.round(r.kg), Math.round(r.pm), r.liv, Math.round(r.nl), Math.round(r.nlCfa), Math.round(r.due), r.paid, Math.round(r.reste), r.frais])]), "Collecteurs");
+  const L = live();
+  [["tranche", "Tranches"], ["livraison", "Livraisons"], ["commission", "Commissions"], ["frais", "Frais collecteurs"], ["depense", "Dépenses"], ["vente", "Ventes"]].forEach(([t, n]) => XLSX.utils.book_append_sheet(wb, sheet(opsSheetRows(t, L)), n));
+  XLSX.utils.book_append_sheet(wb, sheet(piecesIndex()), "Pièces");
+  XLSX.utils.book_append_sheet(wb, sheet(journalRows()), "Journal");
+  const del = S.ops.filter(o => o.deleted);
+  if (del.length) XLSX.utils.book_append_sheet(wb, sheet([["Réf.", "Type", "Date", "Résumé", "Supprimée le", "Par"], ...del.map(o => [o.ref, TYPES[o.type].label, dfr(o.date), opSummary(o), dtfr(o.deletedAt), who(o.deletedBy)])]), "Supprimées");
+  await saveFile((c.code || "CAMP") + "_Export-complet_" + stamp() + ".xlsx", new Uint8Array(XLSX.write(wb, {type: "array", bookType: "xlsx"})));
+}
+async function exportCollector(id) {
+  if (!needXLSX()) return; const c = camp(); const k = compute(); const r = k.rows.find(x => x.id === id); const L = live().filter(o => o.collectorId === id); const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, sheet([[c.name + " · " + r.name], ["Export du " + dfr(todayISO())], [], ["Fonds injecté", r.inj], ["Kg achetés", Math.round(r.kg)], ["Prix moyen (F/kg)", Math.round(r.pm)], ["Kg livrés", r.liv], ["Sacs", r.sacs], ["Non livrés (kg)", Math.round(r.nl)], ["Non livrés (CFA)", Math.round(r.nlCfa)], ["Commission due", Math.round(r.due)], ["Commission versée", r.paid], ["Reste à payer", Math.round(r.reste)], ["Frais divers", r.frais]], [30, 16]), "Résumé");
+  [["tranche", "Tranches"], ["livraison", "Livraisons"], ["commission", "Commissions"], ["frais", "Frais"]].forEach(([t, n]) => XLSX.utils.book_append_sheet(wb, sheet(opsSheetRows(t, L)), n));
+  await saveFile((c.code || "CAMP") + "_Collecteur-" + slug(r.name) + "_" + stamp() + ".xlsx", new Uint8Array(XLSX.write(wb, {type: "array", bookType: "xlsx"})));
+}
+function journalRows() { return [["Date et heure", "Action", "Réf.", "Résumé", "Détail des changements", "Auteur"], ...S.jr.slice().reverse().map(e => [dtfr(e.at), e.action, e.ref || "", e.summary || "", (e.changes || []).map(c => c.field + " : " + c.from + " → " + c.to).join(" ; "), who(e.by)])]; }
+async function exportJournal() {
+  let all = S.jr;
+  try { const s = await jrCol().orderBy("at", "desc").limit(1000).get(); all = s.docs.map(d => d.data()); } catch (e) {}
+  const rows = [["Date et heure", "Action", "Réf.", "Résumé", "Détail des changements", "Auteur"], ...all.slice().reverse().map(e => [dtfr(e.at), e.action, e.ref || "", e.summary || "", (e.changes || []).map(c => c.field + " : " + c.from + " -> " + c.to).join(" ; "), who(e.by)])];
+  const csv = "﻿" + rows.map(r => r.map(v => '"' + String(v ?? "").replace(/"/g, '""') + '"').join(";")).join("\r\n");
+  await saveFile((camp().code || "CAMP") + "_Journal_" + stamp() + ".csv", csv);
+}
+function pieceFolder(o) {
+  if (TYPES[o.type].coll) return "01_Collecteurs/" + slug(colName(o.collectorId)) + "/" + {tranche: "1_Achats", livraison: "2_Livraisons", commission: "3_Commissions", frais: "4_Frais"}[o.type];
+  return o.type === "depense" ? "02_Depenses" : "03_Ventes";
+}
+function piecesIndex() {
+  const rows = [["Dossier", "Fichier", "Réf. opération", "Type", "Date opération", "Résumé", "Fichier d'origine", "Ajouté le", "Ajouté par"]];
+  sortOps(live()).reverse().forEach(o => (o.pieces || []).forEach(p => rows.push([pieceFolder(o), p.name, o.ref || "", TYPES[o.type].label, dfr(o.date), opSummary(o), p.orig || "", dtfr(p.at), who(p.by)])));
+  return rows;
+}
+async function exportZip() {
+  if (!window.JSZip) { toast("Le module ZIP se charge encore, réessayez dans un instant."); return; }
+  const c = camp(); const root = (c.code || "CAMP") + "_Pieces_" + stamp(); const zip = new JSZip(); const dir = zip.folder(root);
+  const list = live().filter(o => (o.pieces || []).length); let n = 0, fail = 0; const tot = list.reduce((a, o) => a + o.pieces.length, 0);
+  if (!tot) { toast("Aucune pièce à télécharger."); return; }
+  for (const o of list) for (const p of o.pieces) {
+    n++; toast("Préparation du dossier : " + n + "/" + tot);
+    try { const r = await fetch(pieceUrl(p)); if (!r.ok) throw 0; dir.file(pieceFolder(o) + "/" + p.name, await r.blob()); } catch (e) { fail++; }
+  }
+  const idx = piecesIndex(); dir.file("00_Index_des_pieces.csv", "﻿" + idx.map(r => r.map(v => '"' + String(v ?? "").replace(/"/g, '""') + '"').join(";")).join("\r\n"));
+  const blob = await zip.generateAsync({type: "blob"});
+  if (fail) toast(fail + " pièce(s) n'ont pas pu être récupérées.");
+  await saveFile(root + ".zip", blob);
+}
+
+
+/* ============ démo : scénarios d'achat et de vente ============ */
+function setDashPrice(v, from) {
+  S.price = v;
+  if (from !== "dp_r" && $("#dp_r")) $("#dp_r").value = v;
+  if (from !== "dp_n" && $("#dp_n")) $("#dp_n").value = v;
+  if ($("#scenBox")) $("#scenBox").innerHTML = scenBox(compute(), v); else render();
+}
+function demoDefaults() {
+  const p = P(); const pas = N(p.achatPas) || 5;
+  const pa = Math.round(((N(p.achatMin) + N(p.achatMax)) / 2) / pas) * pas;
+  return {name: "", tranches: [{montant: 1000000, prix: pa}], comm: N(p.commStandard), frais: 0, depenses: 0, loyer: N(p.loyerMensuel), mois: N(p.moisStockage), perte: +(N(p.tauxPerte) * 100).toFixed(1), nonLiv: 0, prixVente: N(p.prixVenteHyp)};
+}
+function demoFromReal() {
+  const k = compute(); const by = {};
+  live().filter(o => o.type === "tranche").forEach(o => { const pr = Math.round(N(o.prixKg) * 100) / 100; by[pr] = (by[pr] || 0) + N(o.montant); });
+  const tr = Object.entries(by).sort((a, b) => a[0] - b[0]).map(([p, m]) => ({prix: +p, montant: m}));
+  return {...demoDefaults(), name: "", tranches: tr.length ? tr : demoDefaults().tranches, comm: k.t.kg ? Math.round(k.t.due / k.t.kg * 100) / 100 : N(P().commStandard),
+    frais: k.t.frais, depenses: k.dep, loyer: 0, mois: 0, nonLiv: k.t.kg ? Math.max(0, +(k.t.nl / k.t.kg * 100).toFixed(2)) : 0, prixVente: S.price ?? N(P().prixVenteHyp)};
+}
+function demoCalc(d, pa, pv) {
+  const tr = pa != null ? [{montant: d.tranches.reduce((s, t) => s + N(t.montant), 0), prix: pa}] : d.tranches;
+  let inj = 0, kg = 0; tr.forEach(t => { if (N(t.prix) > 0) { inj += N(t.montant); kg += N(t.montant) / N(t.prix); } });
+  pv = pv ?? N(d.prixVente);
+  const comm = kg * N(d.comm); const fixes = N(d.frais) + N(d.depenses) + N(d.loyer) * N(d.mois);
+  const f = (1 - N(d.nonLiv) / 100) * (1 - N(d.perte) / 100);
+  const liv = kg * (1 - N(d.nonLiv) / 100); const vend = kg * f;
+  const cout = inj + comm + fixes; const recette = vend * pv; const benef = recette - cout;
+  const paMax = inj + fixes ? inj * (f * pv - N(d.comm)) / (inj + fixes) : 0;
+  return {inj, kg, pm: kg ? inj / kg : 0, comm, fixes, liv, vend, cout, recette, benef, rend: cout ? benef / cout : 0, seuil: vend ? cout / vend : 0, paMax, pv};
+}
+function readDemo() {
+  const fm = $("#demoForm"); if (!fm || !S.demo) return;
+  const d = S.demo;
+  fm.querySelectorAll("[data-ti]").forEach(el => { const t = d.tranches[+el.dataset.ti]; if (t) t[el.dataset.tf] = N(el.value); });
+  for (const f of ["comm", "frais", "depenses", "loyer", "mois", "perte", "nonLiv"]) { const el = $("#d_" + f); if (el) d[f] = N(el.value); }
+  if ($("#dv_n")) d.prixVente = N($("#dv_n").value);
+  if ($("#d_name")) d.name = $("#d_name").value;
+}
+function demoUpdate() { readDemo(); if ($("#demoOut")) $("#demoOut").innerHTML = demoOut(); }
+const short = v => { const a = Math.abs(v); const s = v < 0 ? "-" : ""; return a >= 1e6 ? s + nf1.format(a / 1e6) + " M" : a >= 1e3 ? s + nf0.format(a / 1e3) + " k" : s + nf0.format(a); };
+function demoOut() {
+  const d = S.demo; const r = demoCalc(d); const p = P();
+  let h = '<div class="kpis">' +
+    kpi("Budget d'achat", cfa(r.inj), d.tranches.length + " tranche" + (d.tranches.length > 1 ? "s" : "")) + kpi("Kilos achetés", kgs(r.kg), "prix moyen " + fkg(r.pm)) +
+    kpi("Kilos vendables", kgs(r.vend), (N(d.nonLiv) ? kgs(r.liv) + " livrés, " : "") + pct(N(d.perte) / 100) + " de perte") +
+    kpi("Coût total", cfa(r.cout), "achats + " + cfa(r.comm) + " de commissions + " + cfa(r.fixes) + " de frais") +
+    kpi("Recette", cfa(r.recette), "à " + fkg(r.pv)) + kpi("Bénéfice", cfa(r.benef), "", r.benef >= 0 ? "good" : "bad") +
+    kpi("Rendement sur coût", pct(r.rend), "", r.rend >= 0 ? "good" : "bad") + kpi("Seuil de vente", fkg(r.seuil), "coût de revient du kilo vendable", "hl") +
+    kpi("Prix d'achat maximum", fkg(r.paMax), "pour ne pas perdre en vendant à " + fkg(r.pv), r.pm > r.paMax ? "bad" : "") + "</div>";
+  // grille achat × vente
+  const rows = stepsAround(Math.round(r.pm / (N(p.achatPas) || 5)) * (N(p.achatPas) || 5), p.achatMin, p.achatMax, p.achatPas, 7);
+  const cols = stepsAround(r.pv, p.venteMin, p.venteMax, p.ventePas, 7);
+  const vals = rows.map(pa => cols.map(pv => demoCalc(d, pa, pv).benef));
+  const mx = Math.max(1, ...vals.flat().map(Math.abs));
+  h += '<div><div class="eyebrow" style="margin:4px 0 6px">Bénéfice selon le prix d\'achat moyen (lignes) et le prix de vente (colonnes), même budget</div><div class="tbl-wrap"><table class="matrix"><thead><tr><th>Achat \\ Vente</th>' + cols.map(c => '<th class="r">' + nf0.format(c) + "</th>").join("") + "</tr></thead><tbody>" +
+    rows.map((pa, i) => "<tr><th>" + fkg(pa) + "</th>" + cols.map((pv, j) => { const b = vals[i][j]; const pc = Math.round(12 + Math.abs(b) / mx * 50);
+      const on = Math.abs(pv - r.pv) < 0.01 && Math.abs(pa - r.pm) < (N(p.achatPas) || 5) / 2;
+      return '<td class="r num cell' + (on ? " on" : "") + '" data-act="dcell" data-pa="' + pa + '" data-pv="' + pv + '" title="Achat ' + fkg(pa) + ", vente " + fkg(pv) + " : " + cfa(b) + '" style="background:color-mix(in srgb,' + (b >= 0 ? "var(--accent)" : "var(--bad)") + " " + pc + '%,var(--surface))">' + short(b) + "</td>"; }).join("") + "</tr>").join("") +
+    '</tbody></table></div><p class="note">Touchez une case pour reprendre ces prix dans le scénario.</p></div>';
+  return h;
+}
+function viewDemo() {
+  if (!S.demo) S.demo = demoDefaults();
+  const d = S.demo; const p = P(); const ro = S.canWrite ? "" : "";
+  const num = (id, label, val, hint = "") => '<div class="field"><label for="d_' + id + '">' + label + '</label><input id="d_' + id + '" type="number" inputmode="decimal" step="any" min="0" value="' + esc(val) + '">' + (hint ? '<span class="hint">' + hint + "</span>" : "") + "</div>";
+  let h = head("Démo", "Simulez des scénarios d'achat et de vente. Rien n'est enregistré dans les opérations de la campagne.",
+    '<button class="btn" data-act="dreal">Partir des chiffres réels</button><button class="btn" data-act="dreset">Nouveau scénario</button>');
+  h += '<div class="demo-grid"><form class="section" id="demoForm" onsubmit="return false"><h2>Hypothèses' + (d.name ? ' <span class="muted">· ' + esc(d.name) + "</span>" : "") + "</h2>" +
+    '<div class="eyebrow">Achats</div><div class="trs">' + d.tranches.map((t, i) => '<div class="tr-row"><div class="field"><label for="dt' + i + 'm">Montant (CFA)</label><input id="dt' + i + 'm" type="number" inputmode="decimal" step="any" min="0" data-ti="' + i + '" data-tf="montant" value="' + esc(t.montant) + '"></div><div class="field"><label for="dt' + i + 'p">Prix d\'achat (F/kg)</label><input id="dt' + i + 'p" type="number" inputmode="decimal" step="' + (N(p.achatPas) || 1) + '" min="0" data-ti="' + i + '" data-tf="prix" value="' + esc(t.prix) + '"></div><button type="button" class="btn ghost" data-act="dtrm" data-i="' + i + '" aria-label="Retirer la tranche">Retirer</button></div>').join("") +
+    '</div><div class="row"><button type="button" class="btn" data-act="dtadd">Ajouter une tranche à un autre prix</button></div>' +
+    '<div class="form-grid">' + num("comm", "Commission collecteur (F/kg)", d.comm) + num("nonLiv", "Non livré (%)", d.nonLiv, "Part des kilos achetés jamais livrée.") +
+    num("perte", "Perte au stockage (%)", d.perte) + num("frais", "Frais collecteurs (CFA)", d.frais) + num("depenses", "Dépenses fixes (CFA)", d.depenses, "Matériel, transport, retraits…") +
+    num("loyer", "Loyer mensuel (CFA)", d.loyer) + num("mois", "Mois de stockage", d.mois) + "</div>" +
+    '<div class="eyebrow">Vente</div>' + priceCtl("dv", N(d.prixVente), p.venteMin, p.venteMax, p.ventePas, "Prix de vente") + "</form>" +
+    '<div class="section"><h2>Résultat</h2><div id="demoOut">' + demoOut() + "</div></div></div>";
+  // scénarios enregistrés
+  h += '<div class="section"><div class="section-head"><h2>Scénarios enregistrés</h2>' + (S.canWrite ? '<div class="row"><input id="d_name" class="inline-in" placeholder="Nom du scénario" value="' + esc(d.name || "") + '"><button class="btn primary" data-act="dsave">Enregistrer ce scénario</button></div>' : "") + "</div>";
+  if (!S.scens.length) h += '<p class="note">Aucun scénario enregistré. Donnez un nom au scénario affiché puis enregistrez-le pour le comparer à d\'autres.</p>';
+  else h += '<div class="tbl-wrap"><table><thead><tr><th>Scénario</th><th class="r">Budget</th><th class="r">Achat moy.</th><th class="r">Vente</th><th class="r">Kg vendables</th><th class="r">Coût total</th><th class="r">Bénéfice</th><th class="r">Rendement</th><th>Créé</th></tr></thead><tbody>' +
+    S.scens.map(s => { const r = demoCalc(s.d); return "<tr><td><b>" + esc(s.name) + '</b><div class="row" style="margin-top:4px"><button class="btn ghost" style="padding:4px 8px" data-act="dload" data-v="' + esc(s.id) + '">Charger</button>' + (S.canWrite ? '<button class="btn ghost" style="padding:4px 8px" data-act="ddel" data-v="' + esc(s.id) + '">Supprimer</button>' : "") + '</div></td><td class="r num">' + cfa(r.inj) + '</td><td class="r num">' + fkg(r.pm) + '</td><td class="r num">' + fkg(r.pv) + '</td><td class="r num">' + kgs(r.vend) + '</td><td class="r num">' + cfa(r.cout) + '</td><td class="r num ' + (r.benef < 0 ? "neg" : "pos") + '">' + cfa(r.benef) + '</td><td class="r num">' + pct(r.rend) + '</td><td class="note">' + dtfr(s.createdAt) + "<br>" + esc(who(s.createdBy)) + "</td></tr>"; }).join("") + "</tbody></table></div>";
+  return h + "</div>";
+}
+async function saveScenario() {
+  readDemo(); const name = ($("#d_name")?.value || "").trim();
+  if (!name) { toast("Donnez un nom au scénario avant de l'enregistrer."); $("#d_name")?.focus(); return; }
+  const d = JSON.parse(JSON.stringify(S.demo)); d.name = name; S.demo.name = name;
+  const r = demoCalc(d);
+  try {
+    await S.db.collection("campaigns/" + S.cid + "/scenarios").doc(rid("s")).set({name, d, createdAt: nowISO(), createdBy: S.myId || ""});
+    await journal({action: "scénario", summary: "Scénario « " + name + " » enregistré : " + cfa(r.inj) + " à " + fkg(r.pm) + ", vente à " + fkg(r.pv) + ", bénéfice " + cfa(r.benef)});
+    toast("Scénario enregistré");
+  } catch (e) { handleWriteError(e); }
+}
+async function deleteScenario(id, btn) {
+  if (S.delArm !== id) { S.delArm = id; btn.textContent = "Confirmer"; btn.classList.add("danger"); return; }
+  S.delArm = null; const s = S.scens.find(x => x.id === id);
+  try { await S.db.doc("campaigns/" + S.cid + "/scenarios/" + id).delete(); await journal({action: "scénario", summary: "Scénario « " + (s?.name || "") + " » supprimé"}); toast("Scénario supprimé"); }
+  catch (e) { handleWriteError(e); }
+}
+
+/* ============ version PC : API et Claude ============ */
+async function desk(method, url, body) {
+  const r = await fetch(url, {method, credentials: "same-origin", headers: {"Content-Type": "application/json"}, body: body === undefined ? undefined : (typeof body === "string" ? body : JSON.stringify(body))});
+  const j = await r.json().catch(() => ({})); if (!r.ok) { toast(j.message || "Erreur " + r.status); throw j; } return j;
+}
+const AUTH = () => window.__AUTH__?.user || null;
+const isAdmin = () => !window.__AUTH__ || AUTH().role === "admin";
+const ROLE_L = {admin: "Administrateur", saisie: "Saisie", lecture: "Lecture seule"};
+function loadSec() {
+  if (S.secLoading) return; S.secLoading = true;
+  Promise.all([desk("GET", "/api/info"), desk("GET", "/api/auth/users"), desk("GET", "/api/auth/log")])
+    .then(([i, u, l]) => { S.apiInfo = i; S.users = u; S.secLog = l; }).catch(() => {}).finally(() => { S.secLoading = false; render(); });
+}
+function accountSection() {
+  const u = AUTH();
+  return '<div class="section"><h2>Mon compte</h2><p class="note">' + (u.hasRecovery === false ? '<b>Aucun code de récupération : créez-en un ci-dessous.</b> ' : "") + 'Connecté en tant que <b>' + esc(u.name) + "</b> (" + esc(u.login) + ", " + ROLE_L[u.role] + "). La session se verrouille après " + window.__AUTH__.lockMinutes + ' minutes sans activité.</p>' +
+    '<div class="form-grid"><div class="field"><label for="pw_cur">Mot de passe actuel</label><input id="pw_cur" type="password" autocomplete="current-password"></div><span></span>' +
+    '<div class="field"><label for="pw_new">Nouveau mot de passe</label><input id="pw_new" type="password" autocomplete="new-password"></div><div class="field"><label for="pw_new2">Confirmer</label><input id="pw_new2" type="password" autocomplete="new-password"></div></div>' +
+    '<div class="row"><button class="btn" data-act="pwchange">Changer le mot de passe</button><button class="btn" data-act="newcode">Nouveau code de récupération</button><button class="btn ghost" data-act="lock">Verrouiller maintenant</button></div></div>';
+}
+function desktopSection() {
+  if (!isAdmin()) return accountSection();
+  if (!S.apiInfo || !S.users) { loadSec(); return accountSection() + '<div class="section"><h2>Sécurité</h2><p class="note">Chargement…</p></div>'; }
+  const i = S.apiInfo; const tok = S.tokShow ? i.token : i.token.slice(0, 6) + "••••••••••••";
+  const mcp = JSON.stringify({mcpServers: {"registre-collecte": i.mcp}}, null, 2);
+  const ex = 'curl -H "Authorization: Bearer ' + i.token + '" ' + i.apiBase + 'synthese_campagne';
+  const me = AUTH().id;
+  let h = accountSection();
+  h += '<div class="section"><div class="section-head"><h2>Utilisateurs</h2></div><p class="note"><b>Administrateur</b> : tout, y compris paramètres, comptes et sécurité. <b>Saisie</b> : opérations, pièces, collecteurs et scénarios. <b>Lecture seule</b> : consultation et exports.</p>' +
+    '<div class="tbl-wrap"><table><thead><tr><th>Nom</th><th>Identifiant</th><th>Rôle</th><th>Dernière connexion</th><th>Statut</th><th></th></tr></thead><tbody>' +
+    S.users.map(u => "<tr><td><b>" + esc(u.name) + "</b>" + (u.id === me ? ' <span class="chip">vous</span>' : "") + '</td><td class="mono">' + esc(u.login) + '</td><td><select class="urole" data-v="' + esc(u.id) + '" aria-label="Rôle de ' + esc(u.name) + '">' + Object.entries(ROLE_L).map(([k, l]) => '<option value="' + k + '"' + (u.role === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select></td><td class=\"note\">" + (u.lastLogin ? dtfr(u.lastLogin) : "jamais") + "</td><td>" + (u.disabled ? '<span class="chip bad">désactivé</span>' : '<span class="chip ok">actif</span>') + '</td><td class="r"><div class="row" style="justify-content:flex-end">' +
+      '<button class="btn ghost" data-act="ureset" data-v="' + esc(u.id) + '">Nouveau mot de passe</button>' + (u.id !== me ? '<button class="btn ghost" data-act="utoggle" data-v="' + esc(u.id) + '">' + (u.disabled ? "Réactiver" : "Désactiver") + "</button>" : "") + "</div></td></tr>").join("") + "</tbody></table></div>" +
+    '<div class="eyebrow">Ajouter un compte</div><div class="form-grid"><div class="field"><label for="u_name">Nom complet</label><input id="u_name"></div><div class="field"><label for="u_login">Identifiant</label><input id="u_login" autocapitalize="none" spellcheck="false"></div>' +
+    '<div class="field"><label for="u_role">Rôle</label><select id="u_role"><option value="saisie">Saisie</option><option value="lecture">Lecture seule</option><option value="admin">Administrateur</option></select></div><div class="field"><label for="u_pw">Mot de passe provisoire</label><input id="u_pw" type="password" autocomplete="new-password"><span class="hint">Au moins 8 caractères. La personne le change ensuite dans Mon compte.</span></div></div>' +
+    '<div class="row"><button class="btn primary" data-act="uadd">Créer le compte</button></div></div>';
+  h += '<div class="section"><h2>Sécurité</h2><div class="form-grid">' +
+    '<div class="field"><label for="sec_lock">Verrouillage après inactivité</label><select id="sec_lock">' + [5, 10, 15, 30, 60].map(m => '<option value="' + m + '"' + (i.lockMinutes === m ? " selected" : "") + ">" + m + " minutes</option>").join("") + "</select></div><span></span>" +
+    '<label class="row note"><input type="checkbox" id="sec_mcp"' + (i.mcpEnabled ? " checked" : "") + "> Autoriser Claude à lire et modifier le registre</label>" +
+    '<label class="row note"><input type="checkbox" id="sec_api"' + (i.apiEnabled ? " checked" : "") + "> Autoriser l'API locale (jeton)</label></div>" +
+    '<p class="note">Les mots de passe sont chiffrés (scrypt). Après 5 essais ratés, le compte est bloqué quelques minutes. Les pièces justificatives ne s\'affichent qu\'aux personnes connectées.</p>' +
+    '<div class="eyebrow">Journal des connexions</div><div class="timeline">' + (S.secLog || []).slice(0, 25).map(l => '<div class="ev"><span class="when">' + dtfr(l.at) + '</span><div class="what"><div class="row"><span class="chip ' + (/échec/.test(l.event) ? "bad" : /connexion$/.test(l.event) ? "ok" : "") + '">' + esc(l.event) + "</span><span>" + esc(l.login || "") + '</span></div>' + (l.detail ? '<div class="who">' + esc(l.detail) + "</div>" : "") + "</div></div>").join("") + "</div></div>";
+  h += '<div class="section"><h2>Dossier des données</h2><p class="note">Tout est enregistré sur ce PC, dans <b class="mono">' + esc(i.dataDir) + '</b> : la base dans <b>Base</b>, une copie par jour dans <b>Sauvegardes</b> (90 jours), les pièces rangées par campagne et collecteur dans <b>Pieces</b>, les fichiers exportés dans <b>Exports</b>.</p>' +
+    '<div class="row"><button class="btn" data-act="dopen" data-v="data">Ouvrir le dossier</button><button class="btn" data-act="dopen" data-v="pieces">Pièces</button><button class="btn" data-act="dopen" data-v="exports">Exports</button><button class="btn" data-act="dopen" data-v="backups">Sauvegardes</button></div></div>';
+  h += '<div class="section"><h2>Claude</h2><p class="note">Connectez le registre à l\'application Claude de ce PC. Claude pourra lire la synthèse, ajouter ou corriger des opérations et simuler des scénarios. Chaque action de Claude est signée « Claude » dans le journal.' + (i.mcpEnabled ? "" : " <b>L'accès de Claude est actuellement désactivé.</b>") + '</p>' +
+    '<div class="row"><button class="btn primary" data-act="mcpinstall">Connecter à Claude</button></div>' + (S.mcpMsg ? '<p class="note"><b>' + esc(S.mcpMsg) + "</b></p>" : "") +
+    '<details><summary class="note">Configuration manuelle</summary><div class="row" style="justify-content:space-between;margin-top:8px"><span class="note">À placer dans claude_desktop_config.json</span><button class="btn ghost" data-act="copy" data-v="mcpcfg">Copier</button></div><pre class="code" id="mcpcfg">' + esc(mcp) + "</pre></details></div>";
+  h += '<div class="section"><h2>API locale</h2><p class="note">Adresse : <b class="mono">' + esc(i.apiBase) + '</b>. Accessible uniquement depuis ce PC, avec le jeton ci-dessous. Chaque outil Claude est aussi une route : GET pour lire, POST avec un corps JSON pour écrire. La liste complète est sur <span class="mono">/api/v1/outils</span>.</p>' +
+    '<div class="row"><span class="mono" id="tok">' + esc(tok) + '</span><button class="btn ghost" data-act="tokshow">' + (S.tokShow ? "Masquer" : "Afficher") + '</button>' + (S.tokShow ? '<button class="btn ghost" data-act="copy" data-v="tok">Copier</button>' : "") + '<button class="btn ghost" data-act="regen">' + (S.regenArm ? "Confirmer : l'ancien jeton ne marchera plus" : "Changer le jeton") + "</button></div>" +
+    '<div class="row" style="justify-content:space-between"><span class="note">Exemple</span><button class="btn ghost" data-act="copy" data-v="apiex">Copier</button></div><pre class="code" id="apiex">' + esc(S.tokShow ? ex : ex.replace(i.token, "<jeton>")) + "</pre></div>";
+  return h;
+}
+async function secAction(act, a) {
+  const v = a?.dataset?.v;
+  try {
+    if (act === "pwchange") {
+      const n1 = $("#pw_new").value, n2 = $("#pw_new2").value;
+      if (n1 !== n2) { toast("Les deux nouveaux mots de passe ne correspondent pas."); return; }
+      await desk("POST", "/api/auth/password", {current: $("#pw_cur").value, next: n1}); toast("Mot de passe modifié"); render();
+    } else if (act === "newcode") {
+      if (!$("#pw_cur").value) { toast("Entrez d'abord votre mot de passe actuel."); $("#pw_cur").focus(); return; }
+      const r = await desk("POST", "/api/auth/recovery-code", {current: $("#pw_cur").value}); $("#pw_cur").value = "";
+      showCode("Nouveau code de récupération", r.recoveryCode, "L'ancien code ne fonctionne plus. Notez celui-ci hors de ce PC.");
+    } else if (act === "uadd") {
+      const r = await desk("POST", "/api/auth/users", {name: $("#u_name").value, login: $("#u_login").value, role: $("#u_role").value, password: $("#u_pw").value}); S.users = null; loadSec(); showCode("Compte créé pour " + r.name, r.recoveryCode, "Donnez ce code à " + r.name + " avec son mot de passe provisoire. Il lui permettra de changer son mot de passe en cas d'oubli.");
+    } else if (act === "utoggle") {
+      const u = S.users.find(x => x.id === v); await desk("PATCH", "/api/auth/users/" + v, {disabled: !u.disabled}); S.users = null; loadSec();
+    } else if (act === "urole") {
+      await desk("PATCH", "/api/auth/users/" + v, {role: a.value}); toast("Rôle modifié"); S.users = null; loadSec();
+    } else if (act === "regen") {
+      if (!S.regenArm) { S.regenArm = true; render(); return; }
+      S.regenArm = false; await desk("POST", "/api/auth/settings", {regenToken: true}); toast("Nouveau jeton créé"); S.apiInfo = null; loadSec();
+    } else if (act === "secsave") {
+      await desk("POST", "/api/auth/settings", {lockMinutes: +$("#sec_lock").value, mcpEnabled: $("#sec_mcp").checked, apiEnabled: $("#sec_api").checked});
+      window.__AUTH__.lockMinutes = +$("#sec_lock").value; toast("Réglages de sécurité enregistrés"); S.apiInfo = null; loadSec();
+    }
+  } catch (e) { if (act === "urole") { S.users = null; loadSec(); } }
+}
+function showCode(title, code, note) {
+  modal('<div class="modal-head"><h2>' + esc(title) + '</h2><button type="button" class="btn ghost" data-act="mclose">Fermer</button></div><div class="modal-body"><p class="note">' + esc(note) + '</p><div class="rc-box mono" id="rcode">' + esc(code) + '</div><p class="note">Ce code ne sera plus affiché.</p></div><div class="modal-foot"><button class="btn" data-act="copy" data-v="rcode">Copier</button><button class="btn primary" data-act="mclose">J\'ai noté le code</button></div>');
+}
+function openReset(id) {
+  const u = S.users.find(x => x.id === id);
+  modal('<form id="f-reset"><div class="modal-head"><h2>Nouveau mot de passe</h2><button type="button" class="btn ghost" data-act="mclose">Fermer</button></div><div class="modal-body"><p class="note">Pour <b>' + esc(u.name) + "</b> (" + esc(u.login) + "). Ses sessions ouvertes seront fermées.</p>" +
+    '<div class="field"><label for="r_pw">Mot de passe provisoire</label><input id="r_pw" type="password" autocomplete="new-password"></div></div><div class="modal-foot"><span></span><div class="row"><button type="button" class="btn" data-act="mclose">Annuler</button><button class="btn primary" type="submit">Enregistrer</button></div></div></form>');
+  M = {resetId: id};
+}
+
+/* ============ toast ============ */
+let toastT = null;
+function toast(msg) { $("#toast").innerHTML = '<div class="toast" role="status">' + esc(msg) + "</div>"; clearTimeout(toastT); toastT = setTimeout(() => $("#toast").innerHTML = "", 3800); }
+
+/* ============ événements ============ */
+document.addEventListener("click", e => {
+  const a = e.target.closest("[data-act]"); if (!a) return;
+  const act = a.dataset.act, v = a.dataset.v;
+  if (act === "mclose-bg") { if (e.target === a) closeModal(); return; }
+  if (a.tagName === "A") e.preventDefault();
+  switch (act) {
+    case "tab": S.tab = v; S.colView = null; lsSet("tab", v); render(); window.scrollTo(0, 0); break;
+    case "pick": pickType(); break;
+    case "add": if (camp()?.archived) { toast("Campagne archivée : réactivez-la dans Paramètres pour saisir."); break; } openOp(v, null, a.dataset.col || (S.tab === "cols" ? S.colView : null)); break;
+    case "edit": { const o = S.ops.find(x => x.id === v); if (o) openOp(o.type, o); break; }
+    case "col": S.tab = "cols"; S.colView = v; lsSet("tab", "cols"); render(); window.scrollTo(0, 0); break;
+    case "colback": S.colView = null; render(); break;
+    case "colform": openCol(v); break;
+    case "newcamp": openCamp(); break;
+    case "archive": toggleArchive(); break;
+    case "price": setDashPrice(+v); break;
+    case "dtadd": readDemo(); S.demo.tranches.push({montant: 500000, prix: S.demo.tranches[S.demo.tranches.length - 1]?.prix || N(P().achatMin)}); render(); break;
+    case "dtrm": readDemo(); S.demo.tranches.splice(+a.dataset.i, 1); if (!S.demo.tranches.length) S.demo.tranches.push({montant: 0, prix: N(P().achatMin)}); render(); break;
+    case "dreal": S.demo = demoFromReal(); render(); toast("Hypothèses reprises des chiffres réels de la campagne"); break;
+    case "dreset": S.demo = demoDefaults(); render(); break;
+    case "dcell": readDemo(); S.demo.prixVente = +a.dataset.pv; if (S.demo.tranches.length === 1) S.demo.tranches[0].prix = +a.dataset.pa; render(); break;
+    case "dsave": saveScenario(); break;
+    case "dload": { const s = S.scens.find(x => x.id === v); if (s) { S.demo = JSON.parse(JSON.stringify(s.d)); S.demo.name = s.name; render(); window.scrollTo(0, 0); toast("Scénario « " + s.name + " » chargé"); } break; }
+    case "ddel": deleteScenario(v, a); break;
+    case "dopen": desk("POST", "/api/open?what=" + v); break;
+    case "mcpinstall": desk("POST", "/api/mcp/install").then(r => { S.mcpMsg = r.message + (r.files ? " (" + r.files.join(", ") + ")" : ""); render(); }); break;
+    case "tokshow": S.tokShow = !S.tokShow; render(); break;
+    case "lock": window.__lock && window.__lock(false); break;
+    case "pwchange": case "uadd": case "utoggle": case "regen": case "newcode": secAction(act, a); break;
+    case "ureset": openReset(v); break;
+    case "copy": { const el = document.getElementById(v); const txt = el ? el.textContent : ""; (navigator.clipboard?.writeText(txt) || Promise.reject()).then(() => toast("Copié"), () => { const r = document.createRange(); r.selectNodeContents(el); getSelection().removeAllRanges(); getSelection().addRange(r); }); break; }
+    case "nopiece": S.tab = "ops"; S.f = {type: "", col: "", q: "", del: false, nopiece: true}; render(); break;
+    case "mclose": closeModal(); break;
+    case "opdel": deleteOp(); break;
+    case "restore": restoreOp(v); break;
+    case "ophist": closeModal(); S.tab = "journal"; S.jf = "op:" + v; render(); window.scrollTo(0, 0); break;
+    case "mpiece": showPiece(M.o.pieces[+a.dataset.i]); break;
+    case "mprm": M.o.pieces.splice(+a.dataset.i, 1); renderPieces(); break;
+    case "mfrm": M.files.splice(+a.dataset.i, 1); renderPieces(); break;
+    case "piece": { const o = S.ops.find(x => x.id === v); if (o) showPiece(o.pieces[+a.dataset.i]); break; }
+    case "lbclose": $("#lb").innerHTML = ""; break;
+    case "xlsx": exportCampaign(); break;
+    case "xlsxcol": exportCollector(v); break;
+    case "journalcsv": exportJournal(); break;
+    case "zip": exportZip(); break;
+  }
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { if ($("#lb").innerHTML) $("#lb").innerHTML = ""; else if (M) closeModal(); }
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches(".op[data-act]")) { e.preventDefault(); e.target.click(); }
+});
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.id === "q") { S.f.q = t.value; render(); }
+  else if (t.id === "dp_r" || t.id === "dp_n") { if (t.value !== "") setDashPrice(N(t.value), t.id); }
+  else if (t.id === "dv_r" || t.id === "dv_n") { const o = $(t.id === "dv_r" ? "#dv_n" : "#dv_r"); if (o && t.value !== "") o.value = t.value; demoUpdate(); }
+  else if (t.closest && t.closest("#demoForm")) demoUpdate();
+  else if (t.closest && t.closest("#f-op")) updatePreview();
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.id === "campSel") { S.tab = "dash"; selectCamp(t.value); }
+  else if (t.id === "fType") { S.f.type = t.value; render(); }
+  else if (t.id === "fCol") { S.f.col = t.value; render(); }
+  else if (t.id === "fDel") { S.f.del = t.checked; render(); }
+  else if (t.id === "fNoPiece") { S.f.nopiece = t.checked; render(); }
+  else if (t.id === "jf") { S.jf = t.value; render(); }
+  else if (t.classList && t.classList.contains("urole")) secAction("urole", t);
+  else if (t.id === "sec_lock" || t.id === "sec_mcp" || t.id === "sec_api") secAction("secsave");
+  else if (t.id === "m_file") { M.files.push(...t.files); t.value = ""; renderPieces(); }
+  else if (t.closest && t.closest("#f-op")) updatePreview();
+});
+document.addEventListener("submit", e => {
+  e.preventDefault();
+  if (e.target.id === "f-op") submitOp();
+  else if (e.target.id === "f-col") submitCol();
+  else if (e.target.id === "f-camp") submitCamp();
+  else if (e.target.id === "f-params") saveParams();
+  else if (e.target.id === "f-reset") { const id = M.resetId; desk("PATCH", "/api/auth/users/" + id, {password: $("#r_pw").value}).then(() => { closeModal(); toast("Mot de passe réinitialisé"); S.users = null; loadSec(); }).catch(() => {}); }
+});
+
+/* ============ démarrage ============ */
+render();
+(async () => {
+  const C = window.claude;
+  if (!C || !C.use) { S.noDb = true; render(); return; }
+  const [db, user, assets, dl] = await Promise.all([C.use("db"), C.use("user"), C.use("assets"), C.use("downloads")]);
+  S.db = db; S.user = user; S.assets = assets; S.dl = dl;
+  if (!db) { S.noDb = true; render(); return; }
+  if (user) {
+    S.myId = await user.id();
+    const can = await user.can("data.write");
+    if (can === false) S.canWrite = false;
+  }
+  db.collection("campaigns").onSnapshot(s => {
+    S.camps = s.docs.map(d => ({...d.data(), id: d.id})); S.campsLoaded = true; S.online = true;
+    if (!S.cid || !S.camps.find(c => c.id === S.cid)) {
+      const saved = lsGet("cid");
+      const pick = S.camps.find(c => c.id === saved) || S.camps.find(c => !c.archived) || S.camps[0];
+      if (pick) { selectCamp(pick.id); return; }
+    }
+    render();
+  }, e => { S.online = false; S.campsLoaded = true; render(); toast("Impossible de lire les campagnes (" + (e?.code || "erreur") + ")."); });
+})();
+
+</script>
+</body></html>

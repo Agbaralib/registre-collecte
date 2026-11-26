@@ -1,0 +1,64 @@
+{
+  "name": "registre-collecte",
+  "productName": "Registre Collecte",
+  "version": "1.3.0",
+  "description": "Gestion de campagnes de collecte agricole",
+  "author": "Marcaire KOSSI",
+  "main": "main.js",
+  "repository": "https://github.com/GITHUB_USER/registre-collecte",
+  "scripts": {
+    "start": "electron .",
+    "prepare-mcp": "node -e \"for (const f of ['mcp.js','store.js','logic.js']) require('fs').copyFileSync(f,'mcpdist/'+f)\"",
+    "dist": "npm run prepare-mcp && electron-builder --win nsis --x64 -p never",
+    "release": "npm run prepare-mcp && electron-builder --win nsis --x64 -p always"
+  },
+  "build": {
+    "appId": "com.registrecollecte.app",
+    "productName": "Registre Collecte",
+    "directories": {
+      "output": "dist"
+    },
+    "npmRebuild": false,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "GITHUB_USER",
+        "repo": "registre-collecte"
+      }
+    ],
+    "files": [
+      "main.js",
+      "server.js",
+      "store.js",
+      "logic.js",
+      "ui/**/*",
+      "package.json",
+      "node_modules/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "mcpdist",
+        "to": "mcp"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Registre Collecte",
+      "artifactName": "Registre-Collecte-Setup-${version}.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  }
+}

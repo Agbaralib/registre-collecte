@@ -1,0 +1,13 @@
+node_modules/
+dist/
+nsis/*.exe
+.tst/
+seed.json
+*.png
+!ui/icon.png
+test-server.js
+rt.mjs
+dt.mjs
+.srv.log
+.build.log
+mcpdist/
