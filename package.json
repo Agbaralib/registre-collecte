@@ -5,7 +5,7 @@
   "description": "Gestion de campagnes de collecte agricole",
   "author": "Marcaire KOSSI",
   "main": "main.js",
-  "repository": "https://github.com/GITHUB_USER/registre-collecte",
+  "repository": "https://github.com/Agbaralib/registre-collecte",
   "scripts": {
     "start": "electron .",
     "prepare-mcp": "node -e \"const fs=require('fs');fs.mkdirSync('mcpdist',{recursive:true});for (const f of ['mcp.js','store.js','logic.js']) fs.copyFileSync(f,'mcpdist/'+f)\"",
@@ -22,7 +22,7 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "GITHUB_USER",
+        "owner": "Agbaralib",
         "repo": "registre-collecte"
       }
     ],
