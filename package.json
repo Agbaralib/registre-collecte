@@ -8,7 +8,7 @@
   "repository": "https://github.com/GITHUB_USER/registre-collecte",
   "scripts": {
     "start": "electron .",
-    "prepare-mcp": "node -e \"for (const f of ['mcp.js','store.js','logic.js']) require('fs').copyFileSync(f,'mcpdist/'+f)\"",
+    "prepare-mcp": "node -e \"const fs=require('fs');fs.mkdirSync('mcpdist',{recursive:true});for (const f of ['mcp.js','store.js','logic.js']) fs.copyFileSync(f,'mcpdist/'+f)\"",
     "dist": "npm run prepare-mcp && electron-builder --win nsis --x64 -p never",
     "release": "npm run prepare-mcp && electron-builder --win nsis --x64 -p always"
   },
